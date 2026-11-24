@@ -17,6 +17,7 @@ struct ListenerCommand: AsyncParsableCommand {
             ReplayCommand.self,
             SessionsCommand.self,
             SummarizeCommand.self,
+            TranscribeCommand.self,
             ReadPageCommand.self,
             DictateCommand.self,
             DemoCommand.self,
@@ -53,14 +54,18 @@ struct ListenerCommand: AsyncParsableCommand {
 
         let settings = launchSettings.settings
         Task.detached(priority: .background) {
-            do {
-                let deleted = try SessionStore.deleteExpired(
-                    in: SessionStore.root(for: settings.storage), retentionDays: settings.storage.retentionDays)
-                if !deleted.isEmpty {
-                    Log.session.info("Deleted \(deleted.count) calls older than the retention period")
+            // Audio left by an import that a crash or a force quit cut off.
+            ImportScratch.onThisMac.sweep()
+            for root in SessionStore.roots(for: settings.storage) {
+                do {
+                    let deleted = try SessionStore.deleteExpired(
+                        in: root, retentionDays: settings.storage.retentionDays)
+                    if !deleted.isEmpty {
+                        Log.session.info("Deleted \(deleted.count) calls older than the retention period")
+                    }
+                } catch {
+                    Log.session.error("Could not delete old calls: \(ErrorText.describe(error), privacy: .public)")
                 }
-            } catch {
-                Log.session.error("Could not delete old calls: \(ErrorText.describe(error), privacy: .public)")
             }
         }
 
@@ -106,8 +111,11 @@ struct ListenerCommand: AsyncParsableCommand {
                 guard demo.scriptedAnswers else {
                     return []
                 }
-                return await SessionSummarizer.finishDue(
-                    in: SessionStore.root(for: settings.storage), settings: settings, model: DemoAnswers.model)
+                var written: [URL] = []
+                for root in SessionStore.roots(for: settings.storage) {
+                    written += await SessionSummarizer.finishDue(in: root, settings: settings, model: DemoAnswers.model)
+                }
+                return written
             },
             makeLanguageModel: {
                 demo?.scriptedAnswers == true ? DemoAnswers.model : SessionFactory.languageModel(secrets)

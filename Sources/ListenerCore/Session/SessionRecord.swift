@@ -28,6 +28,34 @@ public struct SessionRecord: Sendable, Codable, Equatable {
         }
     }
 
+    /// A recording that was imported, not listened to: a video from a link, or a file.
+    /// It is saved the way a call is, in a folder of its own kind.
+    public struct Recording: Sendable, Codable, Equatable {
+        /// What an imported recording has for a call type.
+        public static let callType = "Recording"
+
+        /// The link, or the file's name.
+        public var source: String
+        /// The video's title, or the file's name without its extension.
+        public var title: String
+        /// The recording's length in seconds.
+        public var duration: Double
+
+        public init(source: String, title: String, duration: Double) {
+            self.source = source
+            self.title = title
+            self.duration = duration
+        }
+
+        /// The site a link is on, without "www.". Nil for a file.
+        public var site: String? {
+            guard source.hasPrefix("http"), let host = URL(string: source)?.host else {
+                return nil
+            }
+            return String(host.trimmingPrefix("www."))
+        }
+    }
+
     public var startedAt: Date
     public var endedAt: Date?
     public var channels: [ChannelInfo]
@@ -50,6 +78,8 @@ public struct SessionRecord: Sendable, Codable, Equatable {
     /// themselves are in context.json.
     public var callType: String?
     public var documents: [String]?
+    /// Nil for a call.
+    public var recording: Recording?
 
     public init(
         startedAt: Date,
@@ -62,7 +92,8 @@ public struct SessionRecord: Sendable, Codable, Equatable {
         cost: CostSummary = CostSummary(),
         summaryFile: String? = nil,
         summaryDue: Bool = false,
-        call: CallContext = .none
+        call: CallContext = .none,
+        recording: Recording? = nil
     ) {
         self.startedAt = startedAt
         self.endedAt = endedAt
@@ -79,6 +110,10 @@ public struct SessionRecord: Sendable, Codable, Equatable {
         if call != .none {
             callType = call.callType
             documents = call.documents.map(\.name)
+        }
+        if let recording {
+            callType = Recording.callType
+            self.recording = recording
         }
     }
 

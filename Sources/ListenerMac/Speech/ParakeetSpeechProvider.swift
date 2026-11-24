@@ -19,20 +19,85 @@ public final class ParakeetSpeechProvider: SpeechToTextProvider {
     private let model: ParakeetModel
 
     public init(paths: ListenerPaths = .current) {
-        model = ParakeetModel(
-            directory: paths.supportDirectory.appendingPathComponent("Models/FluidAudio/parakeet-ultra"))
+        model = ParakeetModel.shared(for: paths)
     }
 
     /// Downloads the model if needed and loads it, so the first dictation can use it.
     public func prepare() async throws {
-        _ = try await model.manager()
+        _ = try await model.recognizers()
     }
 
     public func openStream(for speaker: ListenerCore.Speaker) async throws -> any SpeechStream {
-        guard let manager = await model.loadedManager() else {
+        guard let manager = await model.loadedRecognizers()?.dictation else {
             throw ParakeetError.notReady
         }
         return ParakeetStream(manager: manager)
+    }
+}
+
+/// Parakeet on a whole recording, for imports. It reads the file from disk a stretch at
+/// a time, so an hour of audio is never all in memory, and gives each piece of a word
+/// its time. It uses the model dictation has loaded, never a copy of its own.
+public struct ParakeetFileTranscriber: Sendable {
+    public static let displayName = "Parakeet Ultra (on-device)"
+    /// FluidAudio reports progress for audio longer than 15 s. A stream asked for and
+    /// then never finished would be handed to the next recording, already ended.
+    private static let progressFromSeconds = 16.0
+
+    private let model: ParakeetModel
+
+    public init(paths: ListenerPaths = .current) {
+        model = ParakeetModel.shared(for: paths)
+    }
+
+    public func prepare() async throws {
+        _ = try await model.recognizers()
+    }
+
+    /// The words in a mono audio file, with their times. `onProgress` runs from 0 to 1.
+    public func transcribe(_ audio: URL, onProgress: @escaping @Sendable (Double) -> Void) async throws
+        -> RecordingTranscript
+    {
+        let manager = try await model.recognizers().files
+        var watching: Task<Void, any Error>?
+        if try RecordingAudio.seconds(of: audio) > Self.progressFromSeconds {
+            let progress = await manager.transcriptionProgressStream
+            watching = Task {
+                for try await fraction in progress {
+                    onProgress(fraction)
+                }
+            }
+        }
+        defer { watching?.cancel() }
+
+        var state = try TdtDecoderState(decoderLayers: AsrModelVersion.ultra.decoderLayers)
+        let result = try await manager.transcribe(audio, decoderState: &state, language: .english)
+        var tokens = (result.tokenTimings ?? []).map {
+            TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime)
+        }
+        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if tokens.isEmpty, !text.isEmpty {
+            tokens = [TimedToken(text: " \(text)", start: 0, end: result.duration)]
+        }
+        return RecordingTranscript(tokens: tokens, duration: result.duration)
+    }
+
+    /// FluidAudio turns a long file into a raw copy in the temporary folder and reads
+    /// that. It deletes the copy itself, unless the conversion fails or the app dies
+    /// first: these are the copies made since `date`, for an import to delete with its
+    /// own folder.
+    public static func convertedCopies(since date: Date) -> [URL] {
+        let folder = FileManager.default.temporaryDirectory
+        let files =
+            (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey]))
+            ?? []
+        return files.filter { file in
+            guard file.lastPathComponent.hasPrefix("fluidaudio-streaming-"), file.pathExtension == "raw" else {
+                return false
+            }
+            let created = (try? file.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantFuture
+            return created >= date
+        }
     }
 }
 
@@ -46,26 +111,48 @@ public enum ParakeetError: Error, CustomStringConvertible {
     }
 }
 
-/// Loads the model once, however many ask.
+/// Loads the model once for the whole app, however many ask. It is about 600 MB in
+/// memory, so dictation and imports share it: each has a recognizer of its own on the
+/// same loaded model, and a long recording never keeps a dictation waiting.
 private actor ParakeetModel {
-    private let directory: URL
-    private var loading: Task<AsrManager, any Error>?
-    private var loaded: AsrManager?
+    struct Recognizers: Sendable {
+        let dictation: AsrManager
+        let files: AsrManager
+    }
 
-    init(directory: URL) {
+    private static let models = Mutex<[URL: ParakeetModel]>([:])
+
+    /// The one model for the copy on disk in Listener's folder.
+    static func shared(for paths: ListenerPaths) -> ParakeetModel {
+        let directory = paths.supportDirectory.appendingPathComponent("Models/FluidAudio/parakeet-ultra")
+        return models.withLock { models in
+            if let model = models[directory] {
+                return model
+            }
+            let model = ParakeetModel(directory: directory)
+            models[directory] = model
+            return model
+        }
+    }
+
+    private let directory: URL
+    private var loading: Task<Recognizers, any Error>?
+    private var loaded: Recognizers?
+
+    private init(directory: URL) {
         self.directory = directory
     }
 
-    func manager() async throws -> AsrManager {
+    func recognizers() async throws -> Recognizers {
         if let loaded {
             return loaded
         }
         let task = loading ?? Task { [directory] in try await Self.load(from: directory) }
         loading = task
         do {
-            let manager = try await task.value
-            loaded = manager
-            return manager
+            let recognizers = try await task.value
+            loaded = recognizers
+            return recognizers
         } catch {
             // The next attempt starts afresh, for example once the Mac is back online.
             loading = nil
@@ -73,22 +160,22 @@ private actor ParakeetModel {
         }
     }
 
-    /// The model if it has loaded. Otherwise starts loading it and returns nil.
-    func loadedManager() -> AsrManager? {
+    /// The recognizers if the model has loaded. Otherwise starts loading it and returns nil.
+    func loadedRecognizers() -> Recognizers? {
         if loaded == nil, loading == nil {
-            Task { _ = try? await manager() }
+            Task { _ = try? await recognizers() }
         }
         return loaded
     }
 
-    private static func load(from directory: URL) async throws -> AsrManager {
+    private static func load(from directory: URL) async throws -> Recognizers {
         let started = ContinuousClock.now
         let models = try await AsrModels.downloadAndLoad(to: directory, version: .ultra)
-        let manager = AsrManager(config: .default)
-        try await manager.loadModels(models)
+        let dictation = AsrManager(config: .default)
+        try await dictation.loadModels(models)
         let seconds = (ContinuousClock.now - started).inSeconds
         Log.speech.notice("Parakeet Ultra ready after \(seconds, format: .fixed(precision: 1)) s")
-        return manager
+        return Recognizers(dictation: dictation, files: AsrManager(config: .default, models: models))
     }
 }
 

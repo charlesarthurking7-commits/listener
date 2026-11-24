@@ -50,15 +50,23 @@ public struct TerminalRenderer: Sendable {
                 return ""
             }
             return renderTranscript(snapshot)
-        case .answerStarted(let id, let tier, let model):
+        case .answerStarted(_, _, _, .solution):
+            // Written in the background and printed whole when it is done.
+            return ""
+        case .answerStarted(let id, let tier, let model, let screen):
             var output = clearLiveLine()
             if streamingAnswer != nil {
                 output += "\n"
             }
             streamingAnswer = id
-            return output + "\n" + paint(tier.hotkeyAction.title, .boldGreen) + paint(" (\(model))", .dim) + "\n"
+            let title = (screen?.hotkeyAction ?? tier.hotkeyAction).title
+            return output + "\n" + paint(title, .boldGreen) + paint(" (\(model))", .dim) + "\n"
         case .answerText(let id, let delta):
             return id == streamingAnswer ? delta : ""
+        case .answerFinished(let record) where record.screenAsk == .solution:
+            let lead = streamingAnswer != nil ? "\n" : clearLiveLine()
+            let title = paint(HotkeyAction.solution.title, .boldGreen) + paint(" (\(record.model))", .dim)
+            return lead + "\n" + title + "\n" + record.text + "\n\n" + (streamingAnswer == nil ? showLiveLine() : "")
         case .answerFinished(let record):
             guard record.id == streamingAnswer else {
                 return ""
@@ -69,6 +77,9 @@ public struct TerminalRenderer: Sendable {
                 facts.append("done \(DisplayFormat.latency(milliseconds: done))")
             }
             facts.append(DisplayFormat.preciseCost(record.cost))
+            if record.sawScreen == true {
+                facts.append("saw the screen")
+            }
             if let error = record.error {
                 facts.append(error)
             }
@@ -82,8 +93,12 @@ public struct TerminalRenderer: Sendable {
         case .cost(let summary):
             cost = summary
             return ""
-        case .channelActivity:
+        case .channelActivity, .pagesKept(0):
             return ""
+        case .pagesKept(let count):
+            let lead = streamingAnswer != nil ? "\n" : clearLiveLine()
+            let line = count == 1 ? "1 page kept for the plan." : "\(count) pages kept for the plan."
+            return lead + paint(line, .dim) + "\n" + (streamingAnswer == nil ? showLiveLine() : "")
         case .warning(let message):
             let lead = streamingAnswer != nil ? "\n" : clearLiveLine()
             return lead + paint("! \(message)", .yellow) + "\n" + (streamingAnswer == nil ? showLiveLine() : "")

@@ -29,6 +29,12 @@
       "thinking": "off",
       "maxTokens": 4000
     },
+    "deepScreen": {
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "thinking": "off",
+      "maxTokens": 16000
+    },
     "recap": {
       "model": "claude-sonnet-5-5",
       "effort": "low",
@@ -55,20 +61,29 @@
   },
   "storage": {
     "directory": null,
+    "recordingsDirectory": null,
     "retentionDays": 30,
     "saveAudio": false
   },
   "hotkeys": {
     "quickAnswer": "ctrl+option+a",
     "deepAnswer": "ctrl+option+shift+a",
+    "plan": "ctrl+option+p",
+    "newPlan": "ctrl+option+shift+p",
+    "keepPage": "ctrl+option+k",
+    "solution": "ctrl+option+shift+d",
+    "screenAnswer": "ctrl+option+d",
     "recap": "ctrl+option+s",
+    "previousAnswer": "ctrl+option+leftbracket",
+    "nextAnswer": "ctrl+option+rightbracket",
     "toggleListening": "ctrl+option+l",
     "toggleWindow": "ctrl+option+h"
   },
   "window": {
     "alwaysOnTop": true,
     "opacity": 0.97,
-    "showDockIcon": false
+    "showDockIcon": "whileOpen",
+    "showMenuBarIcon": true
   },
   "dictation": {
     "enabled": true,

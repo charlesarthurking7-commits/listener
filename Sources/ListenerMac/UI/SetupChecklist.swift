@@ -11,8 +11,7 @@ struct SetupChecklist: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Set up Listener")
-                    .font(.geist(19, .semibold))
-                    .tracking(-0.3)
+                    .heading(17)
                     .accessibilityAddTraits(.isHeader)
                 Text("A few things before your first call. Nothing is recorded until you press Start.")
                     .font(.geist(12.5))
@@ -61,9 +60,9 @@ private struct ProgressSegments: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<progress.total, id: \.self) { index in
-                Capsule()
+                RoundedRectangle(cornerRadius: 1.5)
                     .fill(index < progress.done ? AnyShapeStyle(Theme.ready) : AnyShapeStyle(Theme.selection))
-                    .frame(height: 4)
+                    .frame(height: 3)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -82,7 +81,7 @@ private struct ChecklistRow: View {
                 .frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
-                    .font(.geist(13, .semibold))
+                    .font(.geist(13, .medium))
                 Text(item.detail)
                     .font(.geist(12))
                     .lineSpacing(2)
@@ -209,7 +208,7 @@ struct EmptyStateView: View {
                 HearingChips(hearing: hearing)
                     .padding(.top, 16)
             }
-            ShortcutTable(model: model, actions: [.quickAnswer, .deepAnswer, .recap])
+            ShortcutTable(model: model, actions: [.quickAnswer, .deepAnswer, .plan, .screenAnswer, .recap])
                 .padding(.top, 22)
         }
         .padding(.horizontal, 32)
@@ -227,13 +226,12 @@ private struct Hero: View {
             Image(systemName: "waveform")
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Theme.tertiaryText)
-                .frame(width: 44, height: 44)
-                .card(radius: 12)
+                .frame(width: 40, height: 40)
+                .card(radius: 9)
                 .padding(.bottom, 14)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.geist(15, .semibold))
-                .tracking(-0.2)
+                .heading(15)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
                 .font(.geist(12.5))
@@ -257,13 +255,13 @@ private struct HearingChips: View {
                 let active = hearing.contains(speaker)
                 Label(speaker.spokenName, systemImage: "waveform")
                     .labelStyle(CompactLabelStyle(spacing: 5))
-                    .font(.geist(12, .semibold))
+                    .font(.geist(12, .medium))
                     .foregroundStyle(active ? AnyShapeStyle(speaker.tint) : AnyShapeStyle(Theme.tertiaryText))
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 9)
                     .frame(height: 24)
                     .background(
-                        active ? AnyShapeStyle(speaker.tint.opacity(0.14)) : AnyShapeStyle(Theme.hover),
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        active ? AnyShapeStyle(speaker.tint.opacity(0.12)) : AnyShapeStyle(Theme.hover),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                     )
                     .accessibilityLabel("\(speaker.spokenName): \(active ? "hearing speech" : "quiet")")
             }
@@ -297,7 +295,9 @@ private struct ShortcutTable: View {
         switch action {
         case .toggleListening: "Start or stop"
         case .toggleWindow: "Show or hide"
-        case .quickAnswer, .deepAnswer, .recap: action.title
+        case .quickAnswer, .deepAnswer, .plan, .newPlan, .keepPage, .solution, .screenAnswer, .recap,
+            .previousAnswer, .nextAnswer:
+            action.title
         }
     }
 }

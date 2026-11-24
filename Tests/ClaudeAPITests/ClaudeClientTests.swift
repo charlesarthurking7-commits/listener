@@ -193,6 +193,83 @@ struct ClaudeClientTests {
         #expect(transport.cancelledSends == 2)
     }
 
+    /// The request as an answer sends it: someone is waiting.
+    var urgentRequest: ModelRequest {
+        var urgent = request
+        urgent.isUrgent = true
+        return urgent
+    }
+
+    func text(of events: [ModelEvent]) -> String {
+        events.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anUrgentRequestSlowToStartIsSentAgainAndTheFirstResponseWins() async throws {
+        var timing = Self.fastTiming
+        timing.hedgeAfter = .milliseconds(30)
+        let transport = FakeTransport([.hang, .response(status: 200, lines: SSE.answer(["Second ", "attempt."]))])
+        var events: [ModelEvent] = []
+        for try await event in client(transport, timing: timing).stream(urgentRequest) {
+            events.append(event)
+        }
+        #expect(text(of: events) == "Second attempt.")
+        #expect(transport.requests.count == 2)
+        #expect(transport.requests[0] == transport.requests[1])
+        #expect(await eventually { transport.cancelledSends == 1 })
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aRequestThatStartsInTimeIsSentOnce() async throws {
+        var timing = Self.fastTiming
+        timing.hedgeAfter = .milliseconds(200)
+        let transport = FakeTransport([
+            .slowResponse(after: .milliseconds(20), lines: SSE.answer(["On ", "time."]))
+        ])
+        var events: [ModelEvent] = []
+        for try await event in client(transport, timing: timing).stream(urgentRequest) {
+            events.append(event)
+        }
+        #expect(text(of: events) == "On time.")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(transport.requests.count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSecondAttemptThatFailsLeavesTheFirstToAnswer() async throws {
+        var timing = Self.fastTiming
+        timing.hedgeAfter = .milliseconds(20)
+        let transport = FakeTransport([
+            .slowResponse(after: .milliseconds(150), lines: SSE.answer(["First ", "attempt."])),
+            .connectionFailure(FakeTransportError.connectionReset),
+        ])
+        var events: [ModelEvent] = []
+        for try await event in client(transport, timing: timing).stream(urgentRequest) {
+            events.append(event)
+        }
+        #expect(text(of: events) == "First attempt.")
+        #expect(transport.requests.count == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func onlyUrgentRequestsAreSentTwice() async {
+        var timing = Self.fastTiming
+        timing.hedgeAfter = .milliseconds(20)
+        timing.responseTimeout = .milliseconds(120)
+        let transport = FakeTransport([.hang, .hang])
+        let (_, error) = await run(client(transport, timing: timing))
+        #expect(error as? ClaudeError == .network("timed out waiting for a response"))
+        // The request and its one retry, each sent once.
+        #expect(transport.requests.count == 2)
+    }
+
+    func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<200 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func cancellingTheConsumerCancelsTheRequest() async throws {
         let transport = FakeTransport([

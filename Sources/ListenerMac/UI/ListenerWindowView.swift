@@ -88,12 +88,15 @@ private struct CompactCallView: View {
                     .padding(.horizontal, Theme.cardInset)
                     .padding(.bottom, Theme.cardInset)
             }
-            NoticeStack(model: model)
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.size.height
-                } action: { height in
-                    noticesHeight = height
-                }
+            VStack(spacing: 0) {
+                KeptPagesStrip(model: model)
+                NoticeStack(model: model)
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                noticesHeight = height
+            }
         }
         .task(id: hidesSoon) {
             guard hidesSoon else {
@@ -135,7 +138,9 @@ private struct WindowContent: View {
                         .id(id)
                         .modifier(CardPlacement(reduceMotion: reduceMotion))
                 }
-                NoticeStack(model: model, spacingAbove: model.answerID == nil ? 8 : 4)
+                let spacingAbove: CGFloat = model.answerID == nil ? 8 : 4
+                KeptPagesStrip(model: model, spacingAbove: spacingAbove)
+                NoticeStack(model: model, spacingAbove: model.keptPages == 0 ? spacingAbove : 0)
                 MainContent(model: model)
                     .frame(maxHeight: .infinity)
             }
@@ -207,7 +212,7 @@ private struct HeaderBar: View {
                 Button(action: model.toggleTranscriptInCall) {
                     Image(systemName: "text.alignleft")
                 }
-                .buttonStyle(IconButtonStyle(isOn: model.showsTranscriptInCall))
+                .buttonStyle(IconButtonStyle(isOn: model.showsTranscriptInCall, strong: isClear))
                 .help(model.showsTranscriptInCall ? "Hide the transcript" : "Show the transcript")
                 .accessibilityLabel(model.showsTranscriptInCall ? "Hide the transcript" : "Show the transcript")
                 StopButton(model: model)
@@ -245,14 +250,14 @@ private struct HeaderBar: View {
                 } label: {
                     Image(systemName: "sidebar.left")
                 }
-                .buttonStyle(IconButtonStyle())
+                .buttonStyle(IconButtonStyle(strong: isClear))
                 .help("Open Listener: your calls, call types, dictionary and settings")
                 .accessibilityLabel("Open Listener")
             }
             Button(action: hide) {
                 Image(systemName: "xmark")
             }
-            .buttonStyle(IconButtonStyle(size: model.isInCall ? 24 : 28))
+            .buttonStyle(IconButtonStyle(size: model.isInCall ? 24 : 28, strong: isClear))
             .help("Hide the window. Show it again from the menu bar.")
             .accessibilityLabel("Hide window")
         }
@@ -261,30 +266,33 @@ private struct HeaderBar: View {
         .frame(height: Theme.headerHeight)
         .background(WindowDragArea())
     }
+
+    /// Clear has no ground of its own, so what sits straight on the bar is drawn stronger.
+    private var isClear: Bool { model.transparency == .clear }
 }
 
-/// Quick, Deep and Recap, with the answer on screen picked out. Icons only when the
-/// window is narrow, and left out when it is narrower still; the hotkeys and the menu
-/// still work.
+/// Quick, Deep and Recap, then Plan, Solution and Screen, with the answer on screen
+/// picked out. Icons only when the window is narrow, and left out when it is narrower
+/// still; the hotkeys and the menu still work.
 private struct AnswerSwitcher: View {
     let model: CallModel
     let titled: Bool
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(AnswerTier.allCases, id: \.self) { tier in
-                let hotkey = model.activeHotkeys[tier.hotkeyAction]
-                let name = tier.hotkeyAction.title
-                let isOn = model.answer?.tier == tier
+            ForEach(AnswerKind.allCases, id: \.self) { kind in
+                let hotkey = model.activeHotkeys[kind.hotkeyAction]
+                let name = kind.hotkeyAction.title
+                let isOn = model.answer.map(AnswerKind.init) == kind
                 Button {
-                    model.ask(tier)
+                    model.ask(kind)
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: tier.symbol)
+                        Image(systemName: kind.symbol)
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(isOn ? Theme.accentText : Theme.tertiaryText)
                         if titled {
-                            Text(tier.title)
+                            Text(kind.title)
                         }
                     }
                 }
@@ -297,7 +305,6 @@ private struct AnswerSwitcher: View {
         }
         .padding(2)
         .background(Theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.border, lineWidth: 1) }
         .fixedSize()
     }
 }
@@ -317,10 +324,9 @@ private struct SwitcherStyle: ButtonStyle {
             .background(isOn ? Theme.raised : configuration.isPressed ? Theme.hover : .clear, in: shape)
             .overlay {
                 if isOn {
-                    shape.strokeBorder(Theme.highlight, lineWidth: 1)
+                    shape.strokeBorder(Theme.border, lineWidth: 1)
                 }
             }
-            .shadow(color: .black.opacity(isOn ? 0.2 : 0), radius: 1, y: 1)
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.45)
             .onHover { hovering = $0 }
@@ -357,11 +363,11 @@ private struct RecordingChip: View {
         .padding(.trailing, 10)
         .frame(height: 28)
         .background(
-            model.phase == .listening ? Theme.recordingTint : Theme.hover,
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            model.transparency == .clear ? Theme.well : model.phase == .listening ? Theme.recordingTint : Theme.hover,
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(model.phase == .listening ? Theme.recording.opacity(0.25) : Theme.border, lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
@@ -381,8 +387,7 @@ private struct SavedCallStatus: View {
                 .frame(width: 22, height: 22)
                 .background(Theme.ready.opacity(0.15), in: Circle())
             Text("Call saved")
-                .font(.geist(13.5, .semibold))
-                .tracking(-0.1)
+                .font(.geist(13.5, .medium))
             if let duration = outcome.duration {
                 Text(DisplayFormat.clock(duration))
                     .font(.geistMono(12))
@@ -464,6 +469,50 @@ private struct StopButton: View {
         )
         .accessibilityLabel("Stop listening")
         .accessibilityHint(model.activeHotkeys[.toggleListening].map { "Shortcut: \($0.spokenName)" } ?? "")
+    }
+}
+
+/// The pages kept for the next plan, counted as each one is added: under the card like a
+/// banner, so keeping a page never moves an answer being read. It goes when the plan
+/// takes them.
+private struct KeptPagesStrip: View {
+    let model: CallModel
+    var spacingAbove: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let count = model.keptPages
+        VStack(spacing: 0) {
+            if count > 0 {
+                HStack(spacing: 10) {
+                    Image(systemName: Theme.keptPagesSymbol)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.accentText)
+                        .accessibilityHidden(true)
+                    Text(count == 1 ? "1 page kept for the plan" : "\(count) pages kept for the plan")
+                        .font(.geist(12.5))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.proseText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(action: model.forgetKeptPages) {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(IconButtonStyle(size: 20))
+                    .help("Forget the kept pages")
+                    .accessibilityLabel("Forget the kept pages")
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 6)
+                .padding(.vertical, 9)
+                .panel(radius: Theme.bannerRadius)
+                .padding(.horizontal, Theme.cardInset)
+                .padding(.top, spacingAbove)
+                .padding(.bottom, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityElement(children: .contain)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.1), value: count > 0)
     }
 }
 

@@ -59,6 +59,14 @@ public struct AnswerSettings: Sendable, Codable, Equatable {
     /// Opus at low effort: it knew platform details Sonnet confidently got wrong, and its
     /// first word, at about 3.5 s, came sooner than Sonnet's with thinking on.
     public var deep = ModelSettings(model: "claude-opus-5-5", effort: "low", thinking: .off, maxTokens: 4000)
+    /// The plan and the solution for a task on the screen. They are read through before
+    /// they are used, so they think harder than `deep` and take longer.
+    /// On a hard kata, one of three solutions at effort low ran correctly and all three at
+    /// medium, for a first word after 34 to 62 s against 19 to 22 s; on a data-wrangling
+    /// task, 7 s against 3 s. The token limit leaves room for that thinking: one of the
+    /// hard answers used 7,000.
+    public var deepScreen = ModelSettings(
+        model: "claude-opus-5-5", effort: "medium", thinking: .off, maxTokens: 16_000)
     /// Sonnet, not Haiku: over a long call Haiku mixes up who asked and agreed what, and
     /// hands the user other people's requests.
     public var recap = ModelSettings(model: "claude-sonnet-5-5", effort: "low", thinking: .off, maxTokens: 1000)
@@ -80,6 +88,21 @@ public struct AnswerSettings: Sendable, Codable, Equatable {
     /// long job posting.
     public var webPageImport: ModelSettings {
         ModelSettings(model: quick.model, effort: quick.effort, thinking: .off, maxTokens: 8_000)
+    }
+
+    /// A quick answer's token limit is sized for a few spoken sentences, and cut a screen
+    /// answer short as soon as it carried code.
+    public static let quickScreenMaxTokens = 2_000
+
+    /// A question about the screen runs as any quick answer but for its length, so it
+    /// reads the same cached prompt. The plan and the solution have settings of their own.
+    public func settings(for ask: ScreenAsk) -> ModelSettings {
+        guard ask == .question else {
+            return deepScreen
+        }
+        var settings = quick
+        settings.maxTokens = max(quick.maxTokens, Self.quickScreenMaxTokens)
+        return settings
     }
 
     public func settings(for tier: AnswerTier) -> ModelSettings {
@@ -109,6 +132,9 @@ public struct CaptureSettings: Sendable, Codable, Equatable {
 public struct StorageSettings: Sendable, Codable, Equatable {
     /// Nil means ~/Library/Application Support/Listener/sessions.
     public var directory: String?
+    /// Where imported recordings are kept, apart from calls. Nil means
+    /// ~/Library/Application Support/Listener/recordings.
+    public var recordingsDirectory: String?
     public var retentionDays = 30
     /// Keep me.wav and them.wav with each session. Off: transcripts only.
     public var saveAudio = false
@@ -120,7 +146,14 @@ public struct HotkeySettings: Sendable, Codable, Equatable {
     /// ctrl+option+space, which macOS uses to switch input sources.
     public var quickAnswer = "ctrl+option+a"
     public var deepAnswer = "ctrl+option+shift+a"
+    public var plan = "ctrl+option+p"
+    public var newPlan = "ctrl+option+shift+p"
+    public var keepPage = "ctrl+option+k"
+    public var solution = "ctrl+option+shift+d"
+    public var screenAnswer = "ctrl+option+d"
     public var recap = "ctrl+option+s"
+    public var previousAnswer = "ctrl+option+leftbracket"
+    public var nextAnswer = "ctrl+option+rightbracket"
     public var toggleListening = "ctrl+option+l"
     public var toggleWindow = "ctrl+option+h"
 }
@@ -128,7 +161,40 @@ public struct HotkeySettings: Sendable, Codable, Equatable {
 public struct WindowSettings: Sendable, Codable, Equatable {
     public var alwaysOnTop = true
     public var opacity = 0.97
-    public var showDockIcon = false
+    /// "always", "whileOpen" (only while the main window is open) or "never".
+    public var showDockIcon = DockIcon.whileOpen
+    /// Off takes the icon out of the menu bar, and its menu with it. Opening Listener
+    /// again, from Spotlight or Finder, brings the main window back, and the hotkeys
+    /// still work.
+    public var showMenuBarIcon = true
+}
+
+/// When Listener is in the Dock and the app switcher.
+public enum DockIcon: String, Sendable, Codable, CaseIterable {
+    case always
+    case whileOpen
+    case never
+
+    /// Settings files written before "never" existed hold true or false here.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let kept = try? container.decode(Bool.self) {
+            self = kept ? .always : .whileOpen
+            return
+        }
+        guard let choice = Self(rawValue: try container.decode(String.self)) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "not a Dock icon choice")
+        }
+        self = choice
+    }
+
+    public func isShown(mainWindowOpen: Bool) -> Bool {
+        switch self {
+        case .always: true
+        case .whileOpen: mainWindowOpen
+        case .never: false
+        }
+    }
 }
 
 public struct DictationSettings: Sendable, Codable, Equatable {

@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Round chips that pick one of a few: the picked one filled with ink, the rest soft.
-struct Chips<Value: Hashable>: View {
+/// Picks one of a few: a segmented control on a track, or loose text tabs where there
+/// may be more options than fit, as with call types.
+struct Segments<Value: Hashable>: View {
     struct Option {
         var value: Value
         var title: String
@@ -12,117 +13,88 @@ struct Chips<Value: Hashable>: View {
     let options: [Option]
     @Binding var selection: Value
     var label: String
+    /// Without the track, each option stands alone and the row can scroll.
+    var loose = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 2) {
             ForEach(options, id: \.value) { option in
                 Button {
                     selection = option.value
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Text(option.title)
                         if let count = option.count {
                             Text("\(count)")
-                                .monospacedDigit()
-                                .opacity(0.6)
+                                .font(.geistMono(11))
+                                .foregroundStyle(Theme.tertiaryText)
                         }
                     }
                 }
-                .buttonStyle(ChipStyle(isOn: option.value == selection))
+                .buttonStyle(SegmentStyle(isOn: option.value == selection, loose: loose))
                 .accessibilityAddTraits(option.value == selection ? .isSelected : [])
             }
         }
+        .padding(loose ? 0 : 2)
+        .background(loose ? .clear : Theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
 }
 
-private struct ChipStyle: ButtonStyle {
+private struct SegmentStyle: ButtonStyle {
     let isOn: Bool
+    let loose: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        Chip(configuration: configuration, isOn: isOn)
+        Segment(configuration: configuration, isOn: isOn, loose: loose)
     }
 }
 
-private struct Chip: View {
+private struct Segment: View {
     let configuration: ButtonStyleConfiguration
     let isOn: Bool
+    let loose: Bool
     @State private var hovering = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         configuration.label
-            .font(.geist(13, .medium))
-            .foregroundStyle(isOn ? Theme.onInk : Theme.text)
-            .padding(.horizontal, 13)
-            .frame(height: 30)
-            .background(isOn ? Theme.ink : Theme.selection, in: Capsule())
+            .font(.geist(12.5, .medium))
+            .foregroundStyle(isOn || hovering ? Theme.text : Theme.secondaryText)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(fill, in: shape)
             .overlay {
-                if !isOn && (hovering || configuration.isPressed) {
-                    Capsule().fill(Theme.hover)
+                if isOn && !loose {
+                    shape.strokeBorder(Theme.border, lineWidth: 1)
                 }
             }
-            .contentShape(Capsule())
+            .contentShape(shape)
             .onHover { hovering = $0 }
     }
-}
 
-/// The main window's buttons: an ink pill for the one thing to do, soft grey pills for
-/// the rest.
-struct PillButtonStyle: ButtonStyle {
-    enum Kind {
-        case ink
-        case soft
-    }
-
-    var kind = Kind.soft
-    var small = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        Pill(configuration: configuration, kind: kind, small: small)
-    }
-}
-
-private struct Pill: View {
-    let configuration: ButtonStyleConfiguration
-    let kind: PillButtonStyle.Kind
-    let small: Bool
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
-
-    var body: some View {
-        configuration.label
-            .labelStyle(CompactLabelStyle(spacing: small ? 5 : 7))
-            .font(.geist(small ? 12.5 : 13, .medium))
-            .foregroundStyle(kind == .ink ? Theme.onInk : Theme.text)
-            .padding(.horizontal, small ? 12 : 15)
-            .frame(height: small ? 28 : 32)
-            .background(kind == .ink ? Theme.ink : Theme.selection, in: Capsule())
-            .overlay {
-                if hovering && isEnabled || configuration.isPressed {
-                    Capsule().fill(kind == .ink ? Theme.onInk.opacity(0.12) : Theme.hover)
-                }
-            }
-            .contentShape(Capsule())
-            .opacity(isEnabled ? 1 : 0.45)
-            .onHover { hovering = $0 }
+    private var fill: Color {
+        if isOn {
+            return loose ? Theme.selection : Theme.raised
+        }
+        return loose && (hovering || configuration.isPressed) ? Theme.hover : .clear
     }
 }
 
 extension View {
-    /// A tile on the main window's canvas: white in light mode, a lifted grey in the dark,
-    /// with no edge.
-    func tile(radius: CGFloat = 18) -> some View {
-        background(Theme.tile, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    /// A group of rows on the page: the tile colour inside a hairline.
+    func tile(radius: CGFloat = Theme.cardRadius) -> some View {
+        panel(Theme.tile, radius: radius, stroke: Theme.border)
     }
 
-    /// Set as a title or heading: semibold Geist, tighter the larger it is.
+    /// Set as a title or heading: medium Geist, tighter the larger it is.
     func heading(_ size: CGFloat) -> some View {
-        font(.geist(size, .semibold)).tracking(-size * 0.022)
+        font(.geist(size, .medium)).tracking(-size * 0.02)
     }
 }
 
-/// A heading over a tile, with a count or a button on the right.
+/// A heading over a group, with a count or a button on the right.
 struct SectionHeading<Accessory: View>: View {
     let title: String
     @ViewBuilder var accessory: () -> Accessory
@@ -130,14 +102,13 @@ struct SectionHeading<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
-                .heading(18)
+                .heading(15)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             accessory()
-                .font(.geist(13))
+                .font(.geist(12.5))
                 .foregroundStyle(Theme.tertiaryText)
         }
-        .padding(.horizontal, 4)
         .padding(.bottom, 10)
     }
 }
@@ -148,61 +119,53 @@ extension SectionHeading where Accessory == EmptyView {
     }
 }
 
-/// An icon or a letter in a soft circle at the start of a row.
-struct RoundGlyph: View {
-    var symbol: String?
-    var letter: String?
-    var size: CGFloat = 36
+/// An icon on a small square at the start of a row.
+struct Glyph: View {
+    let symbol: String
+    var size: CGFloat = 30
 
     var body: some View {
-        Circle()
-            .fill(Theme.selection)
-            .overlay {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: size * 0.39, weight: .medium))
-                } else if let letter {
-                    Text(letter)
-                        .font(.geist(size * 0.42, .semibold))
-                }
-            }
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.42, weight: .medium))
             .foregroundStyle(Theme.secondaryText)
             .frame(width: size, height: size)
+            .background(Theme.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .accessibilityHidden(true)
     }
 }
 
 extension View {
     /// A list row's ground: a soft fill while it is picked, a fainter one on hover.
-    func rowBackground(isOn: Bool, hovering: Bool, radius: CGFloat = 10) -> some View {
+    func rowBackground(isOn: Bool, hovering: Bool, radius: CGFloat = 8) -> some View {
         background(
             isOn ? Theme.selection : hovering ? Theme.hover : .clear,
             in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
-/// A round tick box, filled with ink once ticked.
+/// A square tick box, filled with the accent once ticked.
 struct Checkbox: View {
     let isOn: Bool
 
     var body: some View {
-        Circle()
-            .fill(isOn ? Theme.ink : .clear)
+        let shape = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+        shape
+            .fill(isOn ? Theme.accent : .clear)
             .overlay {
                 if isOn {
                     Image(systemName: "checkmark")
                         .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(Theme.onInk)
+                        .foregroundStyle(Theme.onAccent)
                 } else {
-                    Circle().strokeBorder(Theme.tertiaryText.opacity(0.6), lineWidth: 1.5)
+                    shape.strokeBorder(Theme.tertiaryText.opacity(0.7), lineWidth: 1.25)
                 }
             }
-            .frame(width: 17, height: 17)
+            .frame(width: 16, height: 16)
             .accessibilityHidden(true)
     }
 }
 
-/// An on and off switch in ink.
+/// An on and off switch in the accent.
 struct SwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button {
@@ -212,7 +175,7 @@ struct SwitchStyle: ToggleStyle {
                 configuration.label
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Capsule()
-                    .fill(configuration.isOn ? Theme.ink : Theme.tertiaryText.opacity(0.35))
+                    .fill(configuration.isOn ? Theme.accent : Theme.tertiaryText.opacity(0.35))
                     .frame(width: 30, height: 18)
                     .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                         Circle()
@@ -244,7 +207,7 @@ struct SelectMenu<Content: View>: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(Theme.tertiaryText)
             }
         }
@@ -260,24 +223,21 @@ private struct SelectButtonStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
         configuration.label
             .font(.geist(12.5, .medium))
             .foregroundStyle(Theme.text)
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
+            .padding(.leading, 10)
+            .padding(.trailing, 8)
             .frame(height: 28)
-            .background(Theme.selection, in: Capsule())
-            .overlay {
-                if configuration.isPressed || hovering {
-                    Capsule().fill(Theme.hover)
-                }
-            }
-            .contentShape(Capsule())
+            .background(configuration.isPressed || hovering ? Theme.controlPressed : Theme.control, in: shape)
+            .overlay { shape.strokeBorder(Theme.border, lineWidth: 1) }
+            .contentShape(shape)
             .onHover { hovering = $0 }
     }
 }
 
-/// A text field with a magnifying glass and a clear button, on a round tile.
+/// A text field with a magnifying glass and a clear button.
 struct SearchField: View {
     let prompt: String
     @Binding var text: String
@@ -285,9 +245,10 @@ struct SearchField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(focused ? Theme.secondaryText : Theme.tertiaryText)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
@@ -308,16 +269,16 @@ struct SearchField: View {
                 Keycap(label: shortcut)
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 10)
-        .frame(height: 36)
-        .background(Theme.tile, in: Capsule())
-        .overlay { Capsule().strokeBorder(focused ? Theme.ink.opacity(0.35) : .clear, lineWidth: 1) }
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .frame(height: 32)
+        .background(Theme.control, in: shape)
+        .overlay { shape.strokeBorder(focused ? Theme.accent.opacity(0.7) : Theme.border, lineWidth: 1) }
         .animation(.easeOut(duration: 0.12), value: focused)
     }
 }
 
-/// Multi-line text that saves as it is typed, on a tile.
+/// Multi-line text that saves as it is typed.
 struct TextArea: View {
     @Binding var text: String
     var label: String
@@ -327,7 +288,7 @@ struct TextArea: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         TextEditor(text: $text)
             .font(font)
             .foregroundStyle(Theme.text)
@@ -335,8 +296,8 @@ struct TextArea: View {
             .scrollContentBackground(.hidden)
             .scrollIndicators(.automatic)
             .focused($focused)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 12)
             .frame(minHeight: minHeight)
             .background(Theme.tile, in: shape)
             .overlay(alignment: .topLeading) {
@@ -345,12 +306,12 @@ struct TextArea: View {
                         .font(font)
                         .lineSpacing(3)
                         .foregroundStyle(Theme.tertiaryText)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 14)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
                         .allowsHitTesting(false)
                 }
             }
-            .overlay { shape.strokeBorder(focused ? Theme.ink.opacity(0.35) : .clear, lineWidth: 1) }
+            .overlay { shape.strokeBorder(focused ? Theme.accent.opacity(0.7) : Theme.border, lineWidth: 1) }
             .accessibilityLabel(label)
     }
 }
@@ -362,37 +323,97 @@ extension View {
     }
 }
 
-/// Listener's mark, as the app icon draws it at 32 px (scripts/make-icon.py): an L cut
-/// into five lines, the last slid out from under it in indigo, on ink. Drawn rather than
-/// an image so it stays sharp at any size.
+/// Listener's mark, as the app icon draws it at 32 px (scripts/make-icon.py): an L with
+/// a cursor waiting after it in the accent. Drawn rather than an image so it stays sharp
+/// at any size. On the sidebar, which is the icon's own ink, it goes without its tile:
+/// `size` is then the height of the L.
 struct AppMark: View {
     var size: CGFloat = 22
+    var tile = true
 
-    private static let ink = Color(.sRGB, red: 0x0C / 255, green: 0x0F / 255, blue: 0x17 / 255)
-    private static let line = Color(.sRGB, red: 0xF3 / 255, green: 0xF4 / 255, blue: 0xF7 / 255)
-    private static let indigo = Color(.sRGB, red: 0x7D / 255, green: 0x7A / 255, blue: 0xFF / 255)
+    private static let ink = Color(.sRGB, red: 0x0B / 255, green: 0x0C / 255, blue: 0x11 / 255)
+    private static let line = Color(.sRGB, red: 0xF4 / 255, green: 0xF5 / 255, blue: 0xF7 / 255)
+    private static let cursor = Color(.sRGB, red: 0x4D / 255, green: 0x7C / 255, blue: 0xFF / 255)
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-        shape
-            .fill(Self.ink)
-            .overlay {
-                Canvas { context, canvas in
-                    // On a 26-unit tile: lines 2 high with 1 between, the stem's 4 long,
-                    // the long one 11, and the last slid 3 to the right.
-                    let unit = canvas.width / 26
-                    for row in 0..<5 {
-                        let y = (6 + CGFloat(row) * 3) * unit
-                        let x = (row == 4 ? 9 : 6) * unit
-                        let length = (row >= 3 ? 11 : 4) * unit
-                        context.fill(
-                            Path(CGRect(x: x, y: y, width: length, height: 2 * unit)),
-                            with: .color(row == 4 ? Self.indigo : Self.line))
-                    }
-                }
+        if tile {
+            let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            // On a 32-unit tile the glyph is 15 by 12, a unit left of centre.
+            glyph(unit: size / 32)
+                .offset(x: -size / 64)
+                .frame(width: size, height: size)
+                .background(Self.ink, in: shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.1), lineWidth: 1) }
+        } else {
+            glyph(unit: size / 12)
+        }
+    }
+
+    /// Strokes 3 units thick: the L 12 high with a foot of 7, then a gap of 2 and a
+    /// cursor 6 long on the same line.
+    private func glyph(unit: CGFloat) -> some View {
+        Canvas { context, _ in
+            let bars: [(CGRect, Color)] = [
+                (CGRect(x: 0, y: 0, width: 3, height: 12), Self.line),
+                (CGRect(x: 0, y: 9, width: 7, height: 3), Self.line),
+                (CGRect(x: 9, y: 9, width: 6, height: 3), Self.cursor),
+            ]
+            for (bar, color) in bars {
+                context.fill(Path(bar.applying(.init(scaleX: unit, y: unit))), with: .color(color))
             }
-            .overlay { shape.strokeBorder(.white.opacity(0.1), lineWidth: 1) }
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        }
+        .frame(width: 15 * unit, height: 12 * unit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A fenced block of code on a quiet tile, in a fixed width. A line too long for the
+/// card wraps under its own first character, so the indentation still reads.
+struct CodeBlock: View {
+    let code: String
+    /// Off in the floating window, which never takes the keyboard.
+    var selectable = false
+
+    private static let size: CGFloat = 12.5
+    /// One character's width, for indenting a line by its leading spaces.
+    private static let characterWidth: CGFloat = {
+        let font =
+            NSFont(name: "GeistMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        return ("0" as NSString).size(withAttributes: [.font: font]).width
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                let indent = line.prefix { $0 == " " }.count
+                Text(line.isEmpty ? " " : String(line.dropFirst(indent)))
+                    .textSelection(selectable)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, CGFloat(indent) * Self.characterWidth)
+            }
+        }
+        .font(.geistMono(Self.size))
+        .foregroundStyle(Theme.text)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .panel(Theme.well, radius: 8, stroke: Theme.border)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Code: \(code)")
+    }
+
+    private var lines: [Substring] {
+        code.replacing("\t", with: "    ").split(separator: "\n", omittingEmptySubsequences: false)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    fileprivate func textSelection(_ isOn: Bool) -> some View {
+        if isOn {
+            textSelection(.enabled)
+        } else {
+            textSelection(.disabled)
+        }
     }
 }

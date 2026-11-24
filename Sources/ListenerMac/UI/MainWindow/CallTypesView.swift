@@ -10,7 +10,9 @@ struct CallTypesView: View {
     var body: some View {
         HStack(spacing: 0) {
             CallTypeList(model: model)
-                .frame(width: 300)
+                .frame(width: 280)
+                .background(Theme.pane)
+            VerticalHairline()
             if let name = model.selected {
                 CallTypeEditor(model: model, name: name)
                     .id(name)
@@ -26,7 +28,7 @@ private struct CallTypeList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Call types", inset: 24) {
+            PageHeader(title: "Call types", inset: Theme.paneInset) {
                 Button(action: model.create) {
                     Image(systemName: "plus")
                 }
@@ -34,12 +36,6 @@ private struct CallTypeList: View {
                 .help("New call type")
                 .accessibilityLabel("New call type")
             }
-            Text("How answers go, and what Claude reads first, for each kind of call.")
-                .font(.geist(13))
-                .lineSpacing(3)
-                .foregroundStyle(Theme.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 24)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(model.names, id: \.self) { name in
@@ -50,11 +46,16 @@ private struct CallTypeList: View {
                             model.select(name)
                         }
                     }
+                    Text("How answers go, and what Claude reads first, for each kind of call.")
+                        .font(.geist(12))
+                        .lineSpacing(3)
+                        .foregroundStyle(Theme.tertiaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 14)
                 }
-                .padding(6)
-                .tile(radius: 20)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 18)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 10)
             }
         }
     }
@@ -70,23 +71,20 @@ private struct CallTypeRow: View {
 
     var body: some View {
         Button(action: select) {
-            HStack(spacing: 12) {
-                RoundGlyph(letter: name.first.map { String($0).uppercased() })
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name)
-                        .font(.geist(14.5, .medium))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                    (Text(files == 0 ? "No files" : files == 1 ? "1 file" : "\(files) files")
-                        + Text(isNext ? " · " : "") + Text(isNext ? "next call" : "").foregroundColor(Theme.accentText))
-                        .font(.geist(12.5))
-                        .foregroundStyle(Theme.tertiaryText)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name)
+                    .font(.geist(13.5))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                (Text(files == 0 ? "No files" : files == 1 ? "1 file" : "\(files) files")
+                    + Text(isNext ? " · " : "") + Text(isNext ? "next call" : "").foregroundColor(Theme.accentText))
+                    .font(.geist(12))
+                    .foregroundStyle(Theme.tertiaryText)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 10)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .rowBackground(isOn: isOn, hovering: hovering, radius: 14)
+            .rowBackground(isOn: isOn, hovering: hovering)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -113,7 +111,7 @@ private struct CallTypeEditor: View {
                         .foregroundStyle(Theme.tertiaryText)
                 } else {
                     Button("Use for the next call", action: model.useForNextCall)
-                        .buttonStyle(PillButtonStyle())
+                        .buttonStyle(SoftButtonStyle())
                         .disabled(model.call.isCallRunning)
                         .help("The call type the next call starts with. A running call keeps its own.")
                 }
@@ -138,31 +136,28 @@ private struct CallTypeEditor: View {
                         MessageBanner(text: message) { model.message = nil }
                             .padding(.bottom, 18)
                     }
-                    Group {
-                        Text("Call type")
-                            .font(.geist(13))
-                            .foregroundStyle(Theme.tertiaryText)
-                        Text(name)
-                            .heading(30)
-                            .padding(.top, 6)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    .padding(.horizontal, 4)
+                    Text("Call type")
+                        .font(.geist(12.5))
+                        .foregroundStyle(Theme.tertiaryText)
+                    Text(name)
+                        .heading(24)
+                        .padding(.top, 6)
+                        .accessibilityAddTraits(.isHeader)
                     instructions
-                        .padding(.top, 28)
+                        .padding(.top, 24)
                     background
-                        .padding(.top, 32)
+                        .padding(.top, 28)
                 }
-                .frame(maxWidth: 680, alignment: .leading)
-                .padding(.horizontal, 32)
-                .padding(.top, 18)
+                .frame(maxWidth: 700, alignment: .leading)
+                .padding(.horizontal, Theme.pageInset)
+                .padding(.top, 24)
                 .padding(.bottom, 40)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .overlay {
                 if isTargeted {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                        .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                         .padding(10)
                         .allowsHitTesting(false)
                 }
@@ -191,10 +186,9 @@ private struct CallTypeEditor: View {
                 minHeight: 140, font: .geist(14.5)
             )
             Text("Added to the general rules in Settings, and wins where they differ.")
-                .font(.geist(12.5))
+                .font(.geist(12))
                 .foregroundStyle(Theme.tertiaryText)
-                .padding(.horizontal, 4)
-                .padding(.top, 10)
+                .padding(.top, 8)
         }
     }
 
@@ -205,7 +199,7 @@ private struct CallTypeEditor: View {
                     Text(
                         "\(DisplayFormat.tokens(model.tokens)) of \(DisplayFormat.tokens(CallTypeLibrary.documentBudgetTokens)) tokens"
                     )
-                    .monospacedDigit()
+                    .font(.geistMono(11))
                     BudgetBar(fraction: Double(model.tokens) / Double(CallTypeLibrary.documentBudgetTokens))
                         .frame(width: 56)
                 }
@@ -219,7 +213,7 @@ private struct CallTypeEditor: View {
                     editing = .brief
                 }
                 Hairline()
-                    .padding(.leading, 48)
+                    .padding(.leading, 42)
                 NoteRow(
                     title: "Stories",
                     detail: noteDetail(
@@ -230,21 +224,19 @@ private struct CallTypeEditor: View {
                 }
                 ForEach(documents) { file in
                     Hairline()
-                        .padding(.leading, 48)
+                        .padding(.leading, 42)
                     FileRow(file: file, model: model)
                 }
                 Hairline()
-                    .padding(.leading, 48)
+                    .padding(.leading, 42)
                 DropZone(model: model)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 12)
             .tile()
             Text("Claude reads these with every answer on this kind of call.")
-                .font(.geist(12.5))
+                .font(.geist(12))
                 .foregroundStyle(Theme.tertiaryText)
-                .padding(.horizontal, 4)
-                .padding(.top, 10)
+                .padding(.top, 8)
         }
     }
 
@@ -283,10 +275,10 @@ private struct BudgetBar: View {
 
     var body: some View {
         GeometryReader { proxy in
-            Capsule()
+            RoundedRectangle(cornerRadius: 1.5)
                 .fill(Theme.selection)
                 .overlay(alignment: .leading) {
-                    Capsule()
+                    RoundedRectangle(cornerRadius: 1.5)
                         .fill(fraction >= 1 ? Theme.amber : Theme.accent)
                         .frame(width: max(fraction > 0 ? 4 : 0, proxy.size.width * min(fraction, 1)))
                 }
@@ -305,20 +297,20 @@ private struct NoteRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundGlyph(symbol: symbol)
+            Glyph(symbol: symbol)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.geist(14.5, .medium))
+                    .font(.geist(13.5, .medium))
                 Text(detail)
-                    .font(.geist(12.5))
+                    .font(.geist(12))
                     .monospacedDigit()
                     .foregroundStyle(Theme.tertiaryText)
             }
             Spacer(minLength: 8)
             Button(isEmpty ? "Write" : "Edit", action: edit)
-                .buttonStyle(PillButtonStyle(small: true))
+                .buttonStyle(SoftButtonStyle(small: true))
         }
-        .frame(height: 64)
+        .frame(height: 54)
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: edit)
     }
@@ -330,14 +322,14 @@ private struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundGlyph(symbol: symbol)
+            Glyph(symbol: symbol)
             VStack(alignment: .leading, spacing: 2) {
                 Text(file.name)
-                    .font(.geist(14.5, .medium))
+                    .font(.geist(13.5, .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(file.problem ?? "\(DisplayFormat.tokens(file.tokens)) tokens")
-                    .font(.geist(12.5))
+                    .font(.geist(12))
                     .monospacedDigit()
                     .foregroundStyle(file.problem == nil ? Theme.tertiaryText : Theme.amber)
             }
@@ -351,7 +343,7 @@ private struct FileRow: View {
             .help("Move to the Bin")
             .accessibilityLabel("Remove \(file.name)")
         }
-        .frame(height: 64)
+        .frame(height: 54)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.open(file) }
         .contextMenu {
@@ -385,22 +377,22 @@ private struct DropZone: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundGlyph(symbol: "arrow.down.doc")
+            Glyph(symbol: "arrow.down.doc")
             Text(model.isImportingPage ? "Reading the page…" : "Drop files here, or paste text or a link")
-                .font(.geist(13.5))
+                .font(.geist(13))
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
             Spacer(minLength: 8)
             Button(action: model.paste) {
                 Label("Paste", systemImage: "doc.on.clipboard")
             }
-            .buttonStyle(PillButtonStyle(small: true))
+            .buttonStyle(SoftButtonStyle(small: true))
             .disabled(model.isImportingPage)
             .help("Adds the copied text, files or link")
             Button("Add Files…", action: model.chooseFiles)
-                .buttonStyle(PillButtonStyle(small: true))
+                .buttonStyle(SoftButtonStyle(small: true))
         }
-        .frame(height: 64)
+        .frame(height: 54)
     }
 }
 
@@ -415,7 +407,7 @@ private struct NoteEditor: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(note.title) for \(callType)")
-                    .heading(22)
+                    .heading(17)
                 Text(hint)
                     .font(.geist(12.5))
                     .lineSpacing(2)
@@ -434,7 +426,7 @@ private struct NoteEditor: View {
                     model.saveNow()
                     dismiss()
                 }
-                .buttonStyle(PillButtonStyle(kind: .ink))
+                .buttonStyle(FilledButtonStyle())
                 .keyboardShortcut(.defaultAction)
             }
         }

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Draw Listener's app icon and build App/AppIcon.icns from it.
 
-The icon is an L cut into lines, its last line slid out from under it in indigo, on ink.
-Each size is drawn on its own pixel grid, with fewer lines at the smallest, so the lines
-stay sharp rather than blurring into grey. App/AppIcon.svg is the full-size drawing.
+The icon is an L with a cursor waiting after it, white and one blue on ink. Each size is
+drawn on its own pixel grid, so the strokes stay sharp rather than blurring into grey.
+App/AppIcon.svg is the full-size drawing.
 
     python3 scripts/make-icon.py
 
@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-INK, WHITE, INDIGO = "#0c0f17", "#f3f4f7", "#7d7aff"
+INK, WHITE, BLUE = "#0b0c11", "#f4f5f7", "#4d7cff"
 
 
 def squircle():
@@ -31,36 +31,34 @@ def squircle():
     return "M" + " L".join(points) + " Z"
 
 
-# Per pixel size: how many lines, then each measure in that size's pixels: line height,
-# the gap between lines, the stem's lines, the long line, and how far the last one slides.
-# From 128 px up the 128 px drawing is scaled, so every edge stays on a pixel.
+# Per pixel size, each measure in that size's pixels: the stroke, the L's height, its
+# foot, the gap after it and the cursor's length. From 128 px up the 128 px drawing is
+# scaled, so every edge stays on a pixel.
 DRAWINGS = {
-    16: (4, 1, 1, 2, 6, 2),
-    32: (5, 2, 1, 4, 11, 3),
-    64: (6, 3, 2, 9, 24, 7),
-    128: (7, 5, 4, 19, 48, 14),
+    16: (2, 7, 4, 1, 3),
+    32: (3, 12, 7, 2, 6),
+    64: (5, 25, 14, 4, 12),
+    128: (10, 50, 28, 7, 24),
 }
 
 
 def drawing(size):
-    n, line, gap, stem, long, slide = DRAWINGS[min(size, 128)]
-    unit = 1024 / min(size, 128)
-    left = (min(size, 128) - (long + slide)) // 2
-    top = (min(size, 128) - (n * line + (n - 1) * gap)) // 2
-    crisp = size <= 64
-    rects = []
-    for i in range(n):
-        y = (top + i * (line + gap)) * unit
-        x, width, fill = left * unit, (long if i >= n - 2 else stem) * unit, WHITE
-        if i == n - 1:
-            x, fill = (left + slide) * unit, INDIGO
-        corner = "" if crisp else ' rx="3"'
-        rects.append(
-            f'    <rect x="{x:g}" y="{y:g}" width="{width:g}" height="{line * unit:g}"{corner} fill="{fill}"/>'
-        )
+    grid = min(size, 128)
+    stroke, height, foot, gap, cursor = DRAWINGS[grid]
+    unit = 1024 / grid
+    left = (grid - (foot + gap + cursor)) // 2
+    top = (grid - height) // 2
+    base = top + height - stroke
+    bars = [
+        (left, top, stroke, height, WHITE),
+        (left, base, foot, stroke, WHITE),
+        (left + foot + gap, base, cursor, stroke, BLUE),
+    ]
+    rects = "\n".join(
+        f'    <rect x="{x * unit:g}" y="{y * unit:g}" width="{w * unit:g}" height="{h * unit:g}" fill="{fill}"/>'
+        for x, y, w, h, fill in bars
+    )
     body = squircle()
-    lines = "\n".join(rects)
-    rendering = ' shape-rendering="crispEdges"' if crisp else ""
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
@@ -68,10 +66,10 @@ def drawing(size):
     </filter>
   </defs>
   <path filter="url(#shadow)" fill="{INK}" d="{body}"/>
-  <g{rendering}>
-{lines}
+  <g shape-rendering="crispEdges">
+{rects}
   </g>
-  <path fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3" d="{body}"/>
+  <path fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="3" d="{body}"/>
 </svg>
 """
 

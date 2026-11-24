@@ -82,7 +82,7 @@ struct HotkeyTests {
     @Test func settingsReportBadAndDuplicateHotkeys() {
         var settings = HotkeySettings()
         #expect(settings.problems.isEmpty)
-        #expect(settings.hotkeys.count == 5)
+        #expect(settings.hotkeys.count == HotkeyAction.allCases.count)
 
         settings.quickAnswer = "ctrl+option+q"
         settings.deepAnswer = "option+control+Q"

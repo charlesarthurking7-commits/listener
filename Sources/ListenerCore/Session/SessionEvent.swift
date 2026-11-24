@@ -11,6 +11,9 @@ public struct AnswerLatency: Sendable, Codable, Equatable {
     /// The speech-to-text final for that speech to the hotkey. Negative when the final
     /// arrived after the hotkey, i.e. the answer was built from interim text.
     public var finalToHotkey: Double?
+    /// The hotkey to the picture of the screen being ready to send, for an answer asked
+    /// with the screen. The request goes out after it.
+    public var hotkeyToPicture: Double?
     /// The hotkey to the response beginning (`ModelEvent.accepted`). Much less than
     /// `hotkeyToFirstToken` means the wait was the model; about the same, the
     /// connection, the queue or reading the prompt, or headers held for the first output.
@@ -38,6 +41,14 @@ public struct AnswerRecord: Sendable, Codable, Equatable, Identifiable {
     /// (`AnswerSettings.draftAhead`). Its request went out before the hotkey, so
     /// `hotkeyToAccepted` is negative and the other stages measure when text appeared.
     public var fromDraft = false
+    /// True when a picture of the screen went with the request. Nil otherwise, as in
+    /// answers saved before answers could see the screen.
+    public var sawScreen: Bool?
+    /// What an answer asked with the screen was for.
+    public var screenAsk: ScreenAsk?
+    /// How many pages kept for the plan went with the request, besides the screen. Nil
+    /// when none did.
+    public var keptPages: Int?
 }
 
 public struct CostSummary: Sendable, Codable, Equatable {
@@ -68,10 +79,13 @@ public enum SessionEvent: Sendable, Equatable {
     /// The voice activity detector started or stopped hearing speech on a channel, so the
     /// window can show who it hears before any words arrive.
     case channelActivity(Speaker, isSpeaking: Bool)
-    case answerStarted(id: Int, tier: AnswerTier, model: String)
+    /// `screen` is set for an answer asked with the screen.
+    case answerStarted(id: Int, tier: AnswerTier, model: String, screen: ScreenAsk? = nil)
     case answerText(id: Int, delta: String)
     case answerFinished(AnswerRecord)
     case answerFailed(id: Int, message: String)
+    /// How many pages of the task are waiting for the next plan.
+    case pagesKept(Int)
     case cost(CostSummary)
     /// Something the user should know about but that does not stop the call, e.g.
     /// "Me has been digital silence for 30 s: check Microphone permission".

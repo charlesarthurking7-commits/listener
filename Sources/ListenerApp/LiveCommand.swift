@@ -11,7 +11,10 @@ struct LiveCommand: AsyncParsableCommand {
             Captures your microphone as "Me" and system audio as "Them" and prints the
             transcript as it settles, with what is being said right now on a line that
             updates in place. Press Enter for a quick answer, d and Enter for a deep one,
-            r and Enter for a recap. Ctrl-C stops, saves the call and writes the summary.
+            r and Enter for a recap. From a picture of your screen: p and Enter for a plan
+            (k before it keeps a page for the plan, when the task runs over several), c for
+            the solution, s for an answer. Ctrl-C stops, saves the call and writes the
+            summary.
             """
     )
 

@@ -248,4 +248,17 @@ final class SettingsModel {
             NSWorkspace.shared.open(url)
         }
     }
+
+    /// Whether macOS lets Listener picture the screen for a screen answer. It only
+    /// changes once Listener has been reopened.
+    var canSeeScreen: Bool { CapturePermissions.screenRecording == .granted }
+
+    /// Has macOS ask, which lists Listener under Screen & System Audio Recording, and
+    /// opens that pane for when it has asked before.
+    func allowScreenAnswers() {
+        CapturePermissions.requestScreenRecording()
+        if let url = URL(string: PrivacyPane.screenAndSystemAudioRecording.url) {
+            NSWorkspace.shared.open(url)
+        }
+    }
 }

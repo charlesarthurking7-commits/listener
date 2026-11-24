@@ -65,6 +65,7 @@ public struct SettingsLoader: Sendable {
         let (decoded, warnings) = try Self.decode(document, source: source)
         var settings = decoded
         settings.storage.directory = settings.storage.directory.map(paths.expandingTilde)
+        settings.storage.recordingsDirectory = settings.storage.recordingsDirectory.map(paths.expandingTilde)
         settings.speech.googleCredentialsFile = settings.speech.googleCredentialsFile.map(paths.expandingTilde)
 
         let problems = Self.problems(in: settings)
@@ -133,7 +134,14 @@ public struct SettingsLoader: Sendable {
             "hotkeys": .object([
                 "quickAnswer": .string(defaults.hotkeys.quickAnswer),
                 "deepAnswer": .string(defaults.hotkeys.deepAnswer),
+                "plan": .string(defaults.hotkeys.plan),
+                "newPlan": .string(defaults.hotkeys.newPlan),
+                "keepPage": .string(defaults.hotkeys.keepPage),
+                "solution": .string(defaults.hotkeys.solution),
+                "screenAnswer": .string(defaults.hotkeys.screenAnswer),
                 "recap": .string(defaults.hotkeys.recap),
+                "previousAnswer": .string(defaults.hotkeys.previousAnswer),
+                "nextAnswer": .string(defaults.hotkeys.nextAnswer),
                 "toggleListening": .string(defaults.hotkeys.toggleListening),
                 "toggleWindow": .string(defaults.hotkeys.toggleWindow),
             ]),
@@ -188,6 +196,7 @@ public struct SettingsLoader: Sendable {
         require(settings.turns.minSpeechMs >= 0, "turns.minSpeechMs", "must not be negative")
         require(settings.answers.quick.maxTokens > 0, "answers.quick.maxTokens", "must be more than 0")
         require(settings.answers.deep.maxTokens > 0, "answers.deep.maxTokens", "must be more than 0")
+        require(settings.answers.deepScreen.maxTokens > 0, "answers.deepScreen.maxTokens", "must be more than 0")
         require(settings.answers.recap.maxTokens > 0, "answers.recap.maxTokens", "must be more than 0")
         require(settings.summary.model.maxTokens > 0, "summary.model.maxTokens", "must be more than 0")
         requireOneOf(settings.dictation.microphone, ["built-in", "default"], "dictation.microphone")

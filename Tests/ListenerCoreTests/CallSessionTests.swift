@@ -166,7 +166,7 @@ final class CallSessionTests {
         script: ConversationScript = tradeScript, seconds: Double = 11, pacing: ReplaySource.Pacing = .unpaced,
         sources: [Speaker: any AudioCaptureSource]? = nil, speech: (any SpeechToTextProvider)? = nil,
         model: (any LanguageModelProvider)? = tradeModel(), call: CallContext = .none,
-        configure: (inout Settings) -> Void = { _ in }
+        screen: (any ScreenCamera)? = nil, configure: (inout Settings) -> Void = { _ in }
     ) throws -> Setup {
         var settings = sessionSettings(directory: root)
         configure(&settings)
@@ -175,17 +175,17 @@ final class CallSessionTests {
             settings: settings,
             components: SessionComponents(
                 sources: sources ?? replay, speech: speech ?? ScriptedSpeechToText(script: script),
-                languageModel: model),
+                languageModel: model, screen: screen),
             call: call)
         let recorder = EventRecorder()
         return Setup(session: session, sources: replay, recorder: recorder, recording: recorder.record(session))
     }
 
     /// Them asks one question, played at 8x with drafts ahead on.
-    private func draftSetUp(model: ScriptedLanguageModel) throws -> Setup {
+    private func draftSetUp(model: ScriptedLanguageModel, screen: (any ScreenCamera)? = nil) throws -> Setup {
         let script = ConversationScript(
             title: "draft", lines: [.init(speaker: .them, start: 0.5, end: 1.5, text: "Are the fills in?")])
-        return try setUp(script: script, seconds: 4, pacing: .realTime(speed: 8), model: model) {
+        return try setUp(script: script, seconds: 4, pacing: .realTime(speed: 8), model: model, screen: screen) {
             $0.answers.draftAhead = true
         }
     }
@@ -674,5 +674,333 @@ final class CallSessionTests {
             let audio = try WAVReader.read(url: directory.appendingPathComponent(name))
             #expect(audio.sampleRate == 16_000 && audio.samples.count == 176_000, "\(name)")
         }
+    }
+
+    private func pictures(in request: ModelRequest) -> [PromptImage] {
+        request.user.compactMap(\.image)
+    }
+
+    /// The requests that asked for an answer, in the order they went out.
+    private func answerRequests(_ model: ScriptedLanguageModel) -> [ModelRequest] {
+        model.requests.filter(\.isUrgent)
+    }
+
+    @Test func onlyAnAnswerAskedWithTheScreenTakesAPicture() async throws {
+        let model = tradeModel()
+        let camera = ScriptedScreenCamera()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: camera)
+        let session = setup.session
+        try await session.start()
+
+        await session.requestAnswer(.quick)
+        #expect(await eventually { await session.answers.count == 1 })
+        #expect(camera.pictureCount == 0)
+        await session.requestScreenAnswer(.question)
+        #expect(await eventually { await session.answers.count == 2 })
+        await session.requestAnswer(.recap)
+        #expect(await eventually { await session.answers.count == 3 })
+        await setup.stop()
+
+        #expect(camera.pictureCount == 1)
+        let requests = answerRequests(model)
+        #expect(requests.map { pictures(in: $0) } == [[], [ScriptedScreenCamera.picture], []])
+        #expect(requests[1].system == requests[0].system)
+
+        let answers = await session.answers
+        #expect(answers.map(\.sawScreen) == [nil, true, nil])
+        #expect(answers.map(\.screenAsk) == [nil, .question, nil])
+        #expect(answers[0].latency.hotkeyToPicture == nil)
+        let pictured = try #require(answers[1].latency.hotkeyToPicture)
+        #expect(pictured >= 0 && pictured <= answers[1].latency.hotkeyToFirstToken ?? 0)
+        #expect(
+            setup.recorder.all.contains(
+                .answerStarted(id: 2, tier: .quick, model: AnswerSettings().quick.model, screen: .question)))
+        #expect(setup.recorder.warnings.isEmpty)
+        #expect(try SessionStore.readAnswers(in: try #require(await session.directory)) == answers)
+    }
+
+    @Test func aPictureThatFailsOrTakesTooLongLeavesTheAnswerToTheTranscript() async throws {
+        for camera in [
+            ScriptedScreenCamera(failing: "Screen Recording access is denied."),
+            ScriptedScreenCamera(delay: CallSession.pictureTimeout + .seconds(30)),
+        ] {
+            let model = tradeModel()
+            let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: camera)
+            try await setup.session.start()
+            await setup.session.requestScreenAnswer(.question)
+            #expect(await eventually { await setup.session.answers.count == 1 })
+            await setup.stop()
+
+            let answer = try #require(await setup.session.answers.first)
+            #expect(answer.text == tradeAnswer && answer.error == nil)
+            #expect(answer.sawScreen == nil && answer.screenAsk == .question)
+            let request = try #require(answerRequests(model).first)
+            #expect(pictures(in: request).isEmpty)
+            #expect(request.userText.contains(PromptBuilder.noScreenNote))
+            #expect(setup.recorder.warnings.count == 1)
+            #expect(setup.recorder.warnings[0].hasPrefix("This answer went without a picture of your screen: "))
+        }
+    }
+
+    @Test func withoutACameraAScreenAnswerSaysSoAndStillAnswers() async throws {
+        let setup = try setUp(pacing: .realTime(speed: 1))
+        try await setup.session.start()
+        await setup.session.requestScreenAnswer(.question)
+        #expect(await eventually { await setup.session.answers.count == 1 })
+        await setup.stop()
+        #expect(await setup.session.answers.first?.text == tradeAnswer)
+        #expect(
+            setup.recorder.warnings == [
+                "This answer went without a picture of your screen: there is no screen to see here."
+            ])
+    }
+
+    @Test func aScreenAnswerNeverComesFromADraft() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(5), tokenInterval: .zero) { _ in tradeAnswer }
+        let camera = ScriptedScreenCamera()
+        let setup = try draftSetUp(model: model, screen: camera)
+        try await setup.session.start()
+        #expect(await eventually { model.finishedCount >= 1 })
+        await waitForReplay(setup.sources)
+        await setup.session.requestScreenAnswer(.question)
+        #expect(await eventually { await setup.session.answers.count == 1 })
+        await setup.stop()
+
+        let answer = try #require(await setup.session.answers.first)
+        #expect(!answer.fromDraft && answer.sawScreen == true)
+        #expect(camera.pictureCount == 1)
+    }
+
+    /// Answers by what was asked for: a plan, the solution, or anything else.
+    private func taskModel(solutionDelay: Duration = .milliseconds(20)) -> ScriptedLanguageModel {
+        ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(2)) { request in
+            let ask = request.user.last?.text ?? ""
+            if ask.contains("Give me the plan") {
+                return "1. Join the files."
+            }
+            if ask.contains("Write the solution") {
+                return "```python\ndf = join()\n```"
+            }
+            return tradeAnswer
+        }
+    }
+
+    @Test func aPlanIsFollowedByItsSolutionFromTheSamePictureAndBothStayWithTheTask() async throws {
+        let model = taskModel()
+        let camera = ScriptedScreenCamera()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: camera)
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 2 })
+        // One press, one picture: the solution works from the plan's.
+        #expect(camera.pictureCount == 1)
+        await session.requestScreenAnswer(.question)
+        #expect(await eventually { await session.answers.count == 3 })
+        await setup.stop()
+
+        let answers = await session.answers
+        #expect(answers.map(\.screenAsk) == [.plan, .solution, .question])
+        #expect(answers.map(\.text) == ["1. Join the files.", "```python\ndf = join()\n```", tradeAnswer])
+        #expect(answers.allSatisfy { $0.sawScreen == true && $0.error == nil })
+        #expect(answers[1].model == AnswerSettings().deepScreen.model)
+
+        let requests = answerRequests(model)
+        #expect(requests.count == 3)
+        #expect(requests.allSatisfy { pictures(in: $0) == [ScriptedScreenCamera.picture] })
+        #expect(!requests[0].userText.contains("My plan for the task"))
+        #expect(requests[1].userText.contains("My plan for the task on my screen:\n1. Join the files.\n"))
+        #expect(requests[2].userText.contains("My plan for the task on my screen:\n1. Join the files.\n"))
+        #expect(requests[2].userText.contains("The solution I was given for it:\n```\ndf = join()\n```\n"))
+        #expect(
+            setup.recorder.all.contains(
+                .answerStarted(id: 2, tier: .deep, model: AnswerSettings().deepScreen.model, screen: .solution)))
+    }
+
+    @Test func theSolutionIsWrittenInTheBackgroundWhileOtherAnswersComeAndGo() async throws {
+        let slowSolution = ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(2)) {
+            request in
+            (request.user.last?.text ?? "").contains("Write the solution")
+                ? Array(repeating: "line", count: 150).joined(separator: " ") : tradeAnswer
+        }
+        let setup = try setUp(pacing: .realTime(speed: 1), model: slowSolution, screen: ScriptedScreenCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.solution)
+        #expect(await eventually { !setup.recorder.answerText(id: 1).isEmpty })
+        // Two more answers while it is being written: neither stops it.
+        await session.requestScreenAnswer(.question)
+        #expect(await eventually { await session.answers.contains { $0.id == 2 } })
+        await session.requestAnswer(.quick)
+        #expect(await eventually { await session.answers.count == 3 })
+        await setup.stop()
+
+        let answers = await session.answers
+        #expect(answers.allSatisfy { $0.error == nil })
+        let solution = try #require(answers.first { $0.id == 1 })
+        #expect(solution.screenAsk == .solution && solution.text.split(separator: " ").count == 150)
+        // It was still going when the others finished.
+        #expect(answers.map(\.id) == [2, 3, 1])
+        #expect(
+            try SessionStore.readAnswers(in: try #require(await session.directory)).map(\.id).sorted() == [1, 2, 3])
+    }
+
+    @Test func aNewPlanStopsTheSolutionBeingWrittenAndForgetsTheTaskBefore() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(10)) {
+            request in
+            let ask = request.user.last?.text ?? ""
+            if ask.contains("Give me the plan") {
+                return "1. Plan."
+            }
+            return ask.contains("Write the solution")
+                ? Array(repeating: "line", count: 400).joined(separator: " ") : tradeAnswer
+        }
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: ScriptedScreenCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 2).isEmpty })
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 4).isEmpty })
+        await session.requestScreenAnswer(.question)
+        #expect(await eventually { await session.answers.contains { $0.id == 5 } })
+        await session.cancelAnswer(id: 4)
+        await setup.stop()
+
+        let answers = await session.answers.sorted { $0.id < $1.id }
+        #expect(answers.map(\.screenAsk) == [.plan, .solution, .plan, .solution, .question])
+        #expect(
+            answers.map(\.error) == [nil, CallSession.cancelledMessage, nil, CallSession.cancelledMessage, nil])
+        // The question knows the second plan, and no solution: the first task's was dropped and
+        // the second's was never finished.
+        let question = try #require(answerRequests(model).last)
+        #expect(question.userText.contains("My plan for the task on my screen:\n1. Plan.\n"))
+        #expect(!question.userText.contains("The solution I was given for it"))
+    }
+
+    /// A screen that changes: its pictures are numbered, so the order they are sent in shows.
+    private final class PagedCamera: ScreenCamera {
+        private let taken = Mutex(0)
+
+        static func page(_ number: Int) -> PromptImage {
+            PromptImage(data: Data("page \(number)".utf8), mediaType: "image/jpeg")
+        }
+
+        func picture() async throws -> PromptImage {
+            let number = taken.withLock { count in
+                count += 1
+                return count
+            }
+            return Self.page(number)
+        }
+    }
+
+    private func pagesKept(_ recorder: EventRecorder) -> [Int] {
+        recorder.all.compactMap { event in
+            if case .pagesKept(let count) = event {
+                return count
+            }
+            return nil
+        }
+    }
+
+    @Test func pagesKeptForAPlanGoWithItAndItsSolutionsButNotWithQuestions() async throws {
+        let model = taskModel()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.keepPage()
+        await session.keepPage()
+        // Keeping a page sends nothing.
+        #expect(answerRequests(model).isEmpty)
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 2 })
+        await session.requestScreenAnswer(.question)
+        #expect(await eventually { await session.answers.count == 3 })
+        await session.requestScreenAnswer(.solution)
+        #expect(await eventually { await session.answers.count == 4 })
+        await setup.stop()
+
+        let page = PagedCamera.page
+        // The plan and its solution share the plan's picture of the screen; a solution
+        // asked for again pictures the screen as it is by then.
+        #expect(
+            answerRequests(model).map { pictures(in: $0) } == [
+                [page(1), page(2), page(3)], [page(1), page(2), page(3)], [page(4)], [page(1), page(2), page(5)],
+            ])
+        let answers = await session.answers.sorted { $0.id < $1.id }
+        #expect(answers.map(\.screenAsk) == [.plan, .solution, .question, .solution])
+        #expect(answers.map(\.keptPages) == [2, 2, nil, 2])
+        #expect(answers.allSatisfy { $0.error == nil })
+        #expect(pagesKept(setup.recorder) == [1, 2, 0])
+        #expect(setup.recorder.warnings.isEmpty)
+        let saved = try SessionStore.readAnswers(in: try #require(await session.directory))
+        #expect(saved.sorted { $0.id < $1.id } == answers)
+    }
+
+    @Test func aPlanThatIsStoppedHandsItsPagesToTheNextOne() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(10)) { _ in
+            Array(repeating: "step", count: 400).joined(separator: " ")
+        }
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.keepPage()
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 1).isEmpty })
+        await session.cancelAnswer()
+        #expect(await eventually { pagesKept(setup.recorder) == [1, 0, 1] })
+        // A page kept since joins the one handed back, after it.
+        await session.keepPage()
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 2).isEmpty })
+        #expect(await eventually { pagesKept(setup.recorder) == [1, 0, 1, 2, 0] })
+        await setup.stop()
+        // Stop ends the second plan too, and by then there is no next one to hand them to.
+        #expect(pagesKept(setup.recorder) == [1, 0, 1, 2, 0])
+
+        let page = PagedCamera.page
+        #expect(
+            answerRequests(model).map { pictures(in: $0) } == [
+                [page(1), page(2)], [page(1), page(3), page(4)],
+            ])
+    }
+
+    @Test func forgottenPagesDoNotGoWithThePlanAndOnlySoManyAreKept() async throws {
+        let model = taskModel()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        for _ in 0...CallSession.maximumKeptPages {
+            await session.keepPage()
+        }
+        let most = CallSession.maximumKeptPages
+        await session.forgetKeptPages()
+        await session.forgetKeptPages()
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 2 })
+        await setup.stop()
+
+        #expect(pagesKept(setup.recorder) == Array(1...most) + [0])
+        #expect(
+            setup.recorder.warnings == ["This page was not kept: \(most) are kept already, the most a plan takes."])
+        #expect(answerRequests(model).count == 2)
+        #expect(answerRequests(model).allSatisfy { pictures(in: $0) == [PagedCamera.page(most + 1)] })
+        #expect(await session.answers.allSatisfy { $0.keptPages == nil })
+    }
+
+    @Test func aPageIsNotKeptWithoutAScreenToSee() async throws {
+        let setup = try setUp(pacing: .realTime(speed: 1))
+        try await setup.session.start()
+        await setup.session.keepPage()
+        await setup.stop()
+        #expect(pagesKept(setup.recorder).isEmpty)
+        #expect(setup.recorder.warnings == ["This page was not kept: there is no screen to see here."])
     }
 }

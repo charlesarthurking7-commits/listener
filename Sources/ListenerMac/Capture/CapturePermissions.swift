@@ -15,9 +15,9 @@ enum CapturePermissions {
         }
     }
 
-    /// Screen Recording access, needed only by the ScreenCaptureKit system audio backend.
-    /// macOS only says whether access is granted, not whether it was refused, so anything
-    /// else reads as "will ask".
+    /// Screen Recording access, needed for answers asked with the screen and by the
+    /// ScreenCaptureKit system audio backend. macOS only says whether access is granted,
+    /// not whether it was refused, so anything else reads as "will ask".
     static var screenRecording: ReadinessInput.Permission {
         CGPreflightScreenCaptureAccess() ? .granted : .notDetermined
     }
@@ -32,6 +32,13 @@ enum CapturePermissions {
             }
         if !granted {
             throw CaptureError.microphonePermissionDenied
+        }
+    }
+
+    /// Has macOS ask for Screen Recording if it has not asked before.
+    static func requestScreenRecording() {
+        if !CGPreflightScreenCaptureAccess() {
+            CGRequestScreenCaptureAccess()
         }
     }
 

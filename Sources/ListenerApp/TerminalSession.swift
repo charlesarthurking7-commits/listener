@@ -8,7 +8,8 @@ enum TerminalInput: Sendable {
     case eventsEnded
     case typed(String)
     case interrupt
-    case ask(AnswerTier)
+    /// Something a replay asks for at one of its times.
+    case command(TerminalCommand)
     case audioEnded
     /// Something capture or speech reported on its own.
     case notice(String)
@@ -44,7 +45,8 @@ extension SessionCallbacks {
 /// writes to the terminal, so the live line and streaming answers never collide.
 struct TerminalSession {
     static let keyHint =
-        "Enter: quick answer.  d + Enter: deep answer.  r + Enter: recap so far.  Ctrl-C: stop and save.\n\n"
+        "Enter: quick answer.  d: deep.  r: recap.  From your screen, p: plan (k first keeps a page for it), "
+        + "c: solution, s: answer.  Ctrl-C: stop.\n\n"
 
     let session: CallSession
     let style: TerminalStyle
@@ -101,10 +103,21 @@ struct TerminalSession {
             }
         }
 
-        func ask(_ tier: AnswerTier) {
-            if !stopping {
-                let pressedAt = ContinuousClock.now
-                Task { await session.requestAnswer(tier, pressedAt: pressedAt) }
+        func perform(_ command: TerminalCommand) {
+            if command == .stop {
+                stopOnce()
+            }
+            guard !stopping else {
+                return
+            }
+            let pressedAt = ContinuousClock.now
+            Task {
+                switch command {
+                case .answer(let tier): await session.requestAnswer(tier, pressedAt: pressedAt)
+                case .screen(let ask): await session.requestScreenAnswer(ask, pressedAt: pressedAt)
+                case .keepPage: await session.keepPage()
+                case .stop: break
+                }
             }
         }
 
@@ -117,20 +130,13 @@ struct TerminalSession {
                 break loop
             case .typed(let line):
                 Console.write(renderer.inputEchoed())
-                switch line.trimmingCharacters(in: .whitespaces).lowercased() {
-                case "":
-                    ask(.quick)
-                case "d", "deep":
-                    ask(.deep)
-                case "r", "recap":
-                    ask(.recap)
-                case "q", "quit", "stop":
-                    stopOnce()
-                default:
+                if let command = TerminalCommand(typed: line) {
+                    perform(command)
+                } else {
                     Console.write(renderer.clearLiveLine() + Self.keyHint)
                 }
-            case .ask(let tier):
-                ask(tier)
+            case .command(let command):
+                perform(command)
             case .interrupt:
                 if stopping {
                     Console.write(renderer.clearLiveLine() + "\nQuit without waiting for the save.\n")

@@ -13,11 +13,11 @@ summary when you stop.
    scripts/run.sh
    ```
 
-   This builds `build/Listener.app`, signs it and opens it. A waveform icon appears in
-   the menu bar, and until Listener is set up its main window opens on a setup
-   checklist. After that nothing opens at launch: the floating window comes up when a
-   call starts, on the right of your second display, or in the top right corner if you
-   have one display.
+   This builds `build/Listener.app`, signs it and opens it. Its icon, an L with a cursor
+   after it, appears in the menu bar, and until Listener is set up its main window opens
+   on a setup checklist. After that nothing opens at launch: the floating window comes up
+   when a call starts, on the right of your second display, or in the top right corner if
+   you have one display.
    See the README for keeping permissions across rebuilds with a stable signing identity;
    once a certificate named `Listener Dev` is in your keychain, the build uses it.
 
@@ -70,7 +70,7 @@ summary when you stop.
    | --- | --- | --- |
    | Microphone | "Me" | System Settings > Privacy & Security > Microphone |
    | System Audio Recording | "Them" (default tap backend) | Privacy & Security > Screen & System Audio Recording, "System Audio Recording Only" |
-   | Screen Recording | "Them", only with `capture.systemAudioBackend` set to `sck` | Same pane, "Screen & System Audio Recording" |
+   | Screen Recording | [Screen answers](#screen-answers), and "Them" with `capture.systemAudioBackend` set to `sck` | Same pane, "Screen & System Audio Recording" |
    | Speech Recognition | Only with `speech.provider` set to `apple`, and only if macOS asks | Privacy & Security > Speech Recognition |
    | Accessibility | [Dictation](#dictation) only: hearing fn and pasting | Privacy & Security > Accessibility |
 
@@ -117,26 +117,35 @@ It is a slim bar, sized to what it shows:
 
 Under the bar during a call:
 
-- **Answer card.** Appears when you press an answer hotkey: a **Quick**, **Deep** or
-  **Recap** badge, the model, the time from the hotkey to the first word, a copy button
-  and a close button. When nothing has been asked of you, an answer starts with a note
+- **Answer card.** Appears when you press an answer hotkey: a badge for the kind of
+  answer (**Quick**, **Deep**, **Recap**, **Plan**, **Solution** or **Screen**), the
+  model, the time from the hotkey to the first word, a copy button and a close button.
+  A new answer takes the card's place, and the arrows beside the copy button, or
+  Control-Option-[ and Control-Option-], step back and forward through the call's
+  answers, so the one it replaced is never lost. When nothing has been asked of you, an answer starts with a note
   saying so and what is being discussed, then helps with it: it answers the question
-  being worked through, or says whether what was just said is right and corrects it if
-  not. Pressed again, it doesn't repeat what the last few answers suggested. A
+  being worked through, or checks what was just said against what Claude knows itself
+  and corrects it if it is wrong. The note then ends with the verdict, "which is
+  right", "which is wrong" or "which I can't confirm", so you see it at a glance. It
+  never just agrees: with nothing to add it gives the note alone. A quick answer can
+  still follow the room on a detail it only half knows, so press Deep when it matters.
+  Pressed again, it doesn't repeat what the last few answers suggested. A
   **Recap** reads the whole call so far, not just the recent part, and gives the gist,
   the main points, anything asked of you that is still open, and anything agreed. A
   placeholder shimmers until the first word arrives; words then appear as they stream,
-  without moving. Lists and **bold** are formatted, and notes in square brackets, which
-  are for you and not to be said, are shown apart under "For you". Copy leaves those
-  notes out. A failed answer offers **Try Again**. Closing a card that is still
-  streaming cancels it, and the window shrinks back after.
+  without moving. Lists, **bold** and code are formatted, with a block of code on a tile
+  of its own, and notes in square brackets, which are for you and not to be said, are
+  shown apart under "For you". Copy takes the words to say, or the code alone when the
+  answer has any, ready to paste into an editor; the notes are never copied. A failed
+  answer offers **Try Again**. Closing a card that is still streaming cancels it, and the
+  window shrinks back after.
 - **Banners.** Warnings during the call, such as a silent channel or a capture restart.
 
 The transcript is always recorded and saved, and answers, recaps and the summary use it.
 The transcript button shows it in a full window for the call, which you can resize from
 any edge:
 
-- **Transcript.** Turns are grouped by speaker under "You" (indigo) or "Them" (amber)
+- **Transcript.** Turns are grouped by speaker under "You" or "Them" (in amber)
   with the time they started. Text still being recognised is dimmed until it settles.
   Short fillers that speech recognition makes up in near silence ("Yeah.", "Okay.") are
   dropped when Listener heard no speech under them. The transcript follows the newest
@@ -160,18 +169,22 @@ Under **Window** in the menu bar, and in the main window's **Settings**, General
   answer arrives or the pointer is over it. **Solid** shows nothing behind.
 - **Show Transcript During Calls** opens the full window, transcript included, for every
   call.
-- **Hide During Screen Sharing**, off by default, leaves the window out when you share
-  your whole screen in Meet, Zoom or Teams, and out of screenshots and recordings. A small
-  dot beside the menu bar icon shows it is on. It can't hide the window from a display
-  mirrored to a TV or projector, or from a camera pointed at the screen. Turn it off to
-  take a screenshot of the window.
+- **Hide During Screen Sharing**, off by default, leaves the floating window out when you
+  share your whole screen in a browser call such as Google Meet in Chrome, and out of
+  screenshots and recordings made with macOS. A small dot beside the menu bar icon shows
+  it is on. It is not a guarantee: Apple no longer supports the setting behind it, and an
+  app that captures the screen the older way still shows the window. The Zoom and Teams
+  apps have not been checked, so before relying on it, share your whole screen and look at
+  the preview. It does not hide the main window or the menu bar icon, nor a display
+  mirrored to a TV or projector, or a camera pointed at the screen. Turn it off to take a
+  screenshot of the window.
 
 ### Menu bar
 
-The waveform icon is filled while Listener is listening, with a small dot beside it
+The icon is filled while Listener is listening, with a small dot beside it
 while the window is hidden from screen sharing. Its menu shows whether
 Listener is listening and for how long, with **Open Listener** above it, then Start/Stop
-Listening, Quick Answer, Deep Answer and Recap So Far with their hotkeys, the dictation
+Listening, the six answers (Quick, Deep, Recap, Plan, Solution and Screen) and New Plan with their hotkeys, the dictation
 items, Call Type, Show or Hide Window, Window, Open Last Summary (after a call, in the main
 window), **Calls**, **Settings…** and Quit Listener.
 Quitting during a call stops and saves it first, and waits up to 30 s for a summary being
@@ -179,28 +192,38 @@ written; a summary cut off then is written the next time Listener starts. `kill`
 Ctrl-C in the terminal that started the app, quits the same way (press Ctrl-C twice to
 quit without waiting).
 
+**Show Listener in the menu bar**, in Settings under General, takes the icon and its menu
+away (`window.showMenuBarIcon`). Opening Listener again, from Spotlight or Finder, then
+brings the main window back, the hotkeys still work, and macOS's orange microphone dot
+still shows while Listener listens.
+
 ## The main window
 
 **Open Listener** in the menu bar menu, the sidebar button in the floating window, or
 opening the app again from Finder or the Dock shows it. While it is open Listener is in
-the Dock and the app switcher; close it and Listener goes back to the menu bar (unless
-`window.showDockIcon` keeps it there). It has five sections, also under View with
-Command-1 to Command-5.
+the Dock and the app switcher; close it and Listener goes back to the menu bar. **Show
+Listener in the Dock**, in Settings under General, changes that: **Always** keeps it in
+the Dock, and **Never** keeps it out even while the window is open (`window.showDockIcon`,
+"always", "whileOpen" or "never"). With Never Listener has no menus at the top of the
+screen and is not in the app switcher, so its menu bar icon, or opening it again, is the
+way back to the window; its keyboard shortcuts still work. The window has six sections,
+also under View with Command-1 to Command-6.
 
 **Start call** at the top of the sidebar does what Start does and brings up the floating
 window, where a call is run from: it stays on top of the call app. The line under it
 picks the call type the next call uses. During a call it becomes **Stop call**, with
-Quick, Deep and Recap under it, and the call is at the top of Calls as **Live**, with its
+the six answers under it, and the call is at the top of Calls as **Live**, with its
 answer and transcript as they come. Notices about the app, such as a hotkey another app
 has taken or a summary that is ready, show near the bottom of the sidebar, and under them
-what calls have cost this month and whether Listener is ready to listen.
+what Listener has cost this month and whether it is ready to listen. The cost is one
+figure for everything; click it for what it went on: calls, recordings and dictation.
 
 - **Calls.** Every saved call, newest first, by day, leaving out calls where nothing was
   said. Each is titled by its summary (older calls by their type and date), with its
   type, time, length and how many of your action items are still to do. Search finds
   words in titles, summaries and transcripts, with every word of the search somewhere in
   the call, and shows the line that matched. A call's page starts with how long each side
-  spoke, its turns, length and cost, and a bar of who spoke when with a dot wherever an
+  spoke, its turns, length and cost, and a bar of who spoke when with a mark wherever an
   answer was asked for, then has three tabs:
   - **Summary**: what the call was about, your action items and, under Waiting on
     others, everyone else's (tick them off; the tick is saved in `summary.md`), what was
@@ -213,6 +236,9 @@ what calls have cost this month and whether Listener is ready to listen.
   sessions folder, or moves the call to the Bin. While setup needs a look, the page
   shows the setup checklist until you pick a call, and **Setup needs a look** in the
   sidebar brings it back.
+- **Recordings.** Videos and recordings you gave Listener to transcribe, kept apart from
+  your calls (see [Recordings](#recordings)): a list like the calls', with the same
+  search, and each one's summary and timed transcript.
 - **Call types.** Each kind of call, edited in place (see [Call types](#call-types)):
   how answers should go, the brief and the stories (each opens in an editor here), and
   the background files, with how much of the 20k-token allowance they use. Drop files
@@ -228,7 +254,7 @@ what calls have cost this month and whether Listener is ready to listen.
   break it), with a square for each day of the last few months. Hover a day to see its
   words. Under them, the last 30 days of calls: how many, how long, the answers asked
   for and your to-dos still open. Dictation's counts are kept per day in
-  `dictation-stats.json`, with each app's share; never the words.
+  `dictation-stats.json`, with each app's share and what tidying cost; never the words.
 - **Settings.** Everything in `settings.json` that people change, as switches and menus:
   the floating window, answers and their models, speech, shortcuts (click one and press
   the new keys), storage and privacy, and the API key. Each change is saved to the file at
@@ -279,7 +305,14 @@ follows it is labelled "If you want to chip in".
 | --- | --- |
 | Quick answer (Sonnet 5.5) | Control-Option-A (`ctrl+option+a`) |
 | Deep answer (Opus 5.5) | Control-Option-Shift-A (`ctrl+option+shift+a`) |
+| Plan for the task on your screen, then its solution; once there is a plan, show it again | Control-Option-P (`ctrl+option+p`) |
+| New plan, for a new task | Control-Option-Shift-P (`ctrl+option+shift+p`) |
+| Keep this page for the plan, when the task runs over several | Control-Option-K (`ctrl+option+k`) |
+| Solution, written again | Control-Option-Shift-D (`ctrl+option+shift+d`) |
+| Screen answer: what is being asked about your screen | Control-Option-D (`ctrl+option+d`) |
 | Recap so far (Sonnet 5.5) | Control-Option-S (`ctrl+option+s`) |
+| Previous answer | Control-Option-[ (`ctrl+option+leftbracket`) |
+| Next answer | Control-Option-] (`ctrl+option+rightbracket`) |
 | Start or stop listening | Control-Option-L (`ctrl+option+l`) |
 | Show or hide the window | Control-Option-H (`ctrl+option+h`) |
 
@@ -297,6 +330,119 @@ If another app already holds a combination, macOS refuses it and the window says
 the menu still works. macOS's own shortcuts, and apps that watch the keyboard directly
 rather than registering hotkeys, are not reported, so if a hotkey does nothing, pick
 another.
+
+## Screen answers
+
+A quick or deep answer hears the call and nothing else. Three more answers work from a
+picture of your screen, taken as you press: for a task you are doing on it, such as a
+live coding round, or something someone is sharing.
+
+| Press | What you get |
+| --- | --- |
+| Control-Option-P, or **Plan** | What the task on the screen asks for, in plain words you can say back to show you understood it, then how to go about it: numbered steps, what to check, and a question to ask. Then the solution starts on its own. Once the call has a plan, the same press brings it back to the card. |
+| Control-Option-Shift-P | A new plan and solution, for a new task. |
+| Control-Option-K | Nothing yet: the screen as it is now is kept for the next plan, and the window counts the pages kept. |
+| Control-Option-Shift-D, or **Solution** | The solution written again, for when the approach has changed since the plan. |
+| Control-Option-D, or **Screen** | An answer to what was just asked about the screen, or what the code needs next. |
+
+- **The plan comes first and the solution follows.** When the plan is written, the
+  solution starts by itself from the same picture and keeps to the plan's steps. It is
+  written in the background: the plan stays on the card, the card says "Writing the
+  solution…" then "Solution ready", and other answers can be asked for meanwhile
+  without stopping it. Press **Show**, or step to it with Control-Option-].
+- **A question knows the plan and the solution**, however long ago they were written,
+  until you ask for a new plan. It answers what was asked, such as "why did you do it
+  that way?", and doesn't write the solution out again: step back to it instead.
+- **Code on the screen that is not that solution is checked against it.** When you wrote
+  it yourself, or the pad's own assistant did, a press says whether it does the task and
+  names each bug with its line and the fix. A correct step done another way is left alone.
+- **Anything that stops the code running comes first**, such as stray text pasted in
+  with it, before any word about whether the code does the task.
+- **A call keeps its plan.** Pressing Plan again, or Control-Option-P, puts the plan back
+  on the card and asks for nothing: a plan made later would see only what is on the
+  screen by then, which may no longer be the task.
+- **A new plan is a new task.** Control-Option-Shift-P, or **New Plan for My Screen** in
+  the menu, forgets the plan and solution before it and stops a solution still being
+  written. Have the task on screen when you press it.
+- **A task on more than one screen is kept a page at a time.** When the task is longer
+  than the screen, or its data or a second file is in another tab, press Control-Option-K
+  on each page you are about to leave, then ask for the plan on the last one. The plan
+  reads the kept pages and the screen together, and so does its solution, including one
+  written again. Up to six pages are kept; the cross on "2 pages kept for the plan"
+  forgets them, and a plan that fails or is stopped hands them to the next. Each page is
+  another picture to send, so the plan and solution start a little later.
+- **A question sees only the screen as it is.** It knows what the kept pages said through
+  the plan and the solution. For anything they leave out, have that page on screen when
+  you press.
+- Only what is visible counts. Keep the code being asked about on screen, not scrolled
+  away or in another tab.
+- Nothing is pictured at any other time, and the other answers never look at the screen.
+  The picture leaves out Listener's own windows and is not saved with the call.
+- The plan and the solution run on the model under **Plan and solution** in Settings
+  (`answers.deepScreen`), which thinks harder than a deep answer: about ten seconds for
+  a plan and twenty more for the solution on a data-wrangling task, and a minute or more
+  on a hard problem.
+- It needs Screen Recording. In **Settings**, under Answers, press **Allow…** beside
+  "Answers from your screen", turn on Listener under Screen & System Audio Recording,
+  then quit and reopen Listener. macOS only applies it after a restart, so do this
+  before the call you want it on. Without it, the answer still comes, from the call
+  alone, and a notice says the picture was missing.
+- The display pictured is the one holding the frontmost app's window. Sharing your whole
+  screen on the call changes nothing: the picture is taken by your Mac, not the call.
+
+## Recordings
+
+Listener also transcribes things you were not on a call for: a video from a link, or an
+audio or video file. They live in the main window's **Recordings** section, never among
+your calls.
+
+- **A link.** Press **Import**, paste the link and press **Transcribe**. Links are
+  fetched with [yt-dlp](https://github.com/yt-dlp/yt-dlp), which has to be installed
+  (`brew install yt-dlp`): YouTube and most video sites work, one video at a time, not a
+  playlist. Only the audio is downloaded where the site offers it on its own. A private
+  or removed video fails with the site's reason.
+- **A file.** Press **Import**, then **Choose a File…**, or drop files anywhere on the
+  Recordings page: mp4, mov, m4a, mp3 or wav. The file is only read, never moved or
+  changed.
+- **In the background.** Imports run one at a time, in the order you added them, whether
+  or not the window is open. The one running shows at the top of the list with how far
+  it has got and **Cancel**; one that failed stays there with the reason until you
+  dismiss it. An hour of talk takes a few seconds to download and about ten to
+  transcribe.
+- **Calls come first.** Imports wait while a call is running, so its transcript is
+  never slowed. One under way when a call starts is stopped, shows "Waiting for the
+  call to end", and starts again from the beginning afterwards.
+- **When it is ready**, macOS shows a notification, "Transcript ready", which opens the
+  recording when clicked. Listener asks for permission to send it with your first
+  import; without it, the sidebar says so instead.
+- **What you get.** The recording is titled by the video's own title, or the file's
+  name, with its link or file name under it, and has two tabs:
+  - **Summary**: what the recording is and covers, its main points in the order they
+    come up, and the claims and numbers worth keeping or checking, each with the time it
+    was said. Written by Claude once the transcript is saved; without an API key the
+    recording is saved without one, and **Write the Summary** adds it later.
+  - **Transcript**: everything said, in paragraphs that start at each pause, each with
+    its time. Speakers are not told apart.
+- **On the Mac.** Speech is recognised by Parakeet Ultra, the model dictation uses, in
+  English. It downloads once (about 600 MB) if dictation has not fetched it already.
+- **Audio is not kept.** What a link downloads, and any copy made of a recording's audio
+  to read it, is deleted as soon as it has been transcribed, and equally when an import
+  fails or is cancelled. If Listener is force quit mid-import, the leftovers are deleted
+  the next time it starts. `storage.saveAudio` does not apply here.
+- **Kept as long as calls.** A recording's transcript and summary are deleted with old
+  calls, after `storage.retentionDays`.
+
+From the terminal:
+
+```sh
+listener transcribe "https://www.youtube.com/watch?v=..."
+listener transcribe ~/Movies/offsite.mp4
+listener transcribe talk.m4a --no-summary     # the transcript alone, no API key needed
+```
+
+It prints how far it has got, then the title, how long each step took and the folder the
+recording was saved in. Control-C cancels and deletes the audio. An import running in the
+app is waited for first: one runs at a time on the Mac.
 
 ## Dictation
 
@@ -380,6 +526,10 @@ sits on the last line and updates in place.
 | --- | --- |
 | Enter | Quick answer |
 | d, then Enter | Deep answer |
+| p, then Enter | Plan for the task on your screen, then its solution |
+| k, then Enter | Keep the screen as it is for the next plan |
+| c, then Enter | The solution, written again |
+| s, then Enter | An answer about what is on your screen |
 | r, then Enter | Recap so far |
 | q, then Enter | Stop and save |
 | Ctrl-C | Stop and save. Press it again to quit without waiting. |
@@ -395,6 +545,7 @@ listener demo                                  # a recorded call in the window, 
 listener demo --scripted-answers               # canned answers: no API key, Keychain or network
 listener demo --call Fixtures/leverage-mirroring
 listener demo --open calls --appearance dark   # the main window too, in dark mode
+listener demo --open recordings                # on its Recordings section
 ```
 
 Opens the app with a recorded call in place of your microphone and system audio. Press
@@ -411,6 +562,8 @@ listener replay me.wav them.wav
 listener replay me.wav them.wav --script call.json --speed 4
 listener replay me.wav them.wav --ask-at 12.5,30,1:05 --tier quick
 listener replay me.wav them.wav --ask-at 0:24 --call-type Meeting
+listener replay me.wav them.wav --ask-at 8,10,12,1:30 --ask keep,keep,plan,screen \
+    --screens readme.png,readme-2.png,data.png
 ```
 
 - The recordings are 16 kHz, 16-bit PCM WAV files, such as the `me.wav` and `them.wav`
@@ -433,6 +586,13 @@ listener replay me.wav them.wav --ask-at 0:24 --call-type Meeting
 - `--ask-at` asks for an answer at each time in the recording (seconds, or
   minutes:seconds), as if you had pressed the hotkey. `--tier deep` uses the deep model
   and `--tier recap` asks for recaps.
+- `--ask` says what each of those times asks for, in place of `--tier`: `quick`, `deep`,
+  `recap`, `plan`, `keep` (a page for the plan), `solution` or `screen`. One word asks
+  the same every time; a list gives one per time, earliest first.
+- `--screens` gives pictures (PNG or JPEG) to stand in for your screen, which a replay
+  otherwise has none of. Each screen answer and each kept page takes the next picture,
+  and the last one stays up. Leave the recordings running long enough for the answers:
+  a replay stops at the end of the audio, and a solution can take a minute.
 - `--call-type Meeting` uses that call type's instructions and files, as Start does with
   the one picked in the window. A path to a folder laid out the same way works too.
   `listener live` takes it as well.
@@ -469,14 +629,18 @@ listener sessions                 # newest first, with length, turns, cost and s
 listener summarize "<folder name or path>"   # write summary.md again
 ```
 
-Calls older than `storage.retentionDays` (30 by default, 0 keeps them forever) are
-deleted when Listener starts.
+Recordings are saved the same way, each in a folder of its own under
+`~/Library/Application Support/Listener/recordings/` (or `storage.recordingsDirectory`),
+with the link or file they came from in `session.json` and never any audio.
+
+Calls and recordings older than `storage.retentionDays` (30 by default, 0 keeps them
+forever) are deleted when Listener starts.
 
 ## Settings
 
 Listener reads `~/Library/Application Support/Listener/settings.json`, or the file given
-with `--settings` (the app and the `live`, `replay`, `sessions` and `summarize` commands
-accept it). The main window's **Settings** changes it for you, a value at a time, and
+with `--settings` (the app and the `live`, `replay`, `sessions`, `summarize` and
+`transcribe` commands accept it). The main window's **Settings** changes it for you, a value at a time, and
 **Open settings.json** at the bottom of its list opens it, creating a starter file with
 the values people change most. The file only needs the values you
 want to change: anything left out keeps its default, at every level.
@@ -486,12 +650,12 @@ want to change: anything left out keeps its default, at every level.
 | --- | --- |
 | `speech` | Provider (`auto` by default: on-device where supported, else Google; or `google`, `apple`, or `fake` for scripted replays), Google project, location, endpoint, model (`chirp_3`), language (`en-GB`), endpointing sensitivity, credentials file, stream rotation, silence skipping |
 | `turns` | When a pause ends a turn: `silenceMs`, the voice activity threshold, minimum speech length |
-| `answers` | The `quick`, `deep` and `recap` models (model, effort, thinking, max tokens), transcript budget, and `context`: who you are and what your calls are about |
+| `answers` | The `quick`, `deep`, `deepScreen` and `recap` models (model, effort, thinking, max tokens), transcript budget, and `context`: who you are and what your calls are about |
 | `summary` | Whether to write a summary, and its model |
 | `capture` | System audio backend (`tap` or `sck`), echo cancellation for calls on speakers |
-| `storage` | Sessions folder, retention in days, whether to keep the audio |
-| `hotkeys` | The five hotkeys |
-| `window` | Always on top, opacity, Dock icon |
+| `storage` | Sessions folder, recordings folder, retention in days, whether to keep a call's audio |
+| `hotkeys` | The ten hotkeys |
+| `window` | Always on top, opacity, Dock icon, menu bar icon |
 | `dictation` | Whether fn fn dictates, the microphone (`built-in` or `default`), the recognizer (`parakeet` or `apple`), tidying and its model, formatted lists, learning words from corrections, vocabulary, sounds |
 | `prices` | Dollars per million tokens per model and per minute of speech-to-text, for the cost display |
 
@@ -534,6 +698,8 @@ keep the key in `~/Library/Application Support/Listener/.env` instead.
 | `~/Library/Application Support/Listener/settings.json` | Settings |
 | `~/Library/Application Support/Listener/.env` | Optional API keys |
 | `~/Library/Application Support/Listener/sessions/` | Saved calls |
+| `~/Library/Application Support/Listener/recordings/` | Transcribed recordings |
+| `$TMPDIR/Listener/imports/` | A recording's audio while it is being transcribed; empty otherwise |
 | `~/Library/Application Support/Listener/Call Types/` | Call types: instructions, files and briefs |
 | Keychain, service `Listener` | Anthropic API key |
 | `~/.config/gcloud/application_default_credentials.json` | Google credentials from `gcloud` |
@@ -559,6 +725,12 @@ keep the key in `~/Library/Application Support/Listener/.env` instead.
   is not. After a rebuild with an ad hoc signature, remove Listener from that list and
   add it again. Keyboards that handle fn themselves, as some Logitech ones do, never
   tell macOS about it.
+- **A screen answer says it went without the picture.** Turn on Listener under Privacy &
+  Security > Screen & System Audio Recording, then quit and reopen Listener. macOS asks
+  to confirm this access again from time to time.
+- **A link can't be fetched.** The reason on the import's row is yt-dlp's own. Sites
+  change often, so an old yt-dlp is the usual cause: `brew upgrade yt-dlp`. A video that
+  needs a sign-in can't be fetched; download it yourself and import the file.
 - **A hotkey does nothing.** The window lists hotkeys that could not be registered.
   Pick another combination in `hotkeys`. macOS's own shortcuts win without telling
   Listener, so avoid the ones listed under System Settings > Keyboard > Keyboard

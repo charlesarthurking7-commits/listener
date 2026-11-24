@@ -1,9 +1,11 @@
 import AppKit
+import ListenerCore
 import SwiftUI
 
 /// Listener's main window: past calls, call types, the dictionary and settings. Unlike
 /// the floating window it is an ordinary window that takes the keyboard, so while it is
-/// open Listener is an ordinary app too, in the Dock and the app switcher.
+/// open Listener is an ordinary app too, in the Dock and the app switcher, unless
+/// settings.json's window.showDockIcon says never.
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     private static let frameName = "MainWindow"
@@ -11,6 +13,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     let model: MainWindowModel
     private let window: NSWindow
+    private var focusReturn: Task<Void, Never>?
 
     init(model: MainWindowModel) {
         self.model = model
@@ -50,9 +53,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
         model.windowWillShow()
         let opening = !window.isVisible
-        NSApp.setActivationPolicy(.regular)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        NSApp.setInDock(dockIcon.isShown(mainWindowOpen: true))
+        bringToFront()
         // SwiftUI puts the cursor in the first text field it finds, which would make a
         // search field look in use. Nothing is focused until something is clicked.
         if opening {
@@ -62,11 +64,55 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// The setting is changed from this window. When Listener leaves the Dock, macOS hands
+    /// the keyboard to another app within a moment, so the window takes it back then.
+    func dockIconChanged() {
+        let wasInDock = NSApp.activationPolicy() == .regular
+        NSApp.setInDock(dockIcon.isShown(mainWindowOpen: window.isVisible))
+        guard window.isVisible, NSApp.isActive, wasInDock, NSApp.activationPolicy() == .accessory else {
+            return
+        }
+        focusReturn?.cancel()
+        focusReturn = Task { [weak self] in
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, let self else {
+                    return
+                }
+                if !NSApp.isActive {
+                    self.bringToFront()
+                    return
+                }
+            }
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
+        focusReturn?.cancel()
         model.windowDidClose()
-        // settings.json's window.showDockIcon keeps the Dock icon after the window closes.
-        if !model.store.settings.window.showDockIcon {
-            NSApp.setActivationPolicy(.accessory)
+        NSApp.setInDock(dockIcon.isShown(mainWindowOpen: false))
+    }
+
+    private var dockIcon: DockIcon { model.store.settings.window.showDockIcon }
+
+    /// A plain `activate()` is refused while another app has the keyboard, and the window
+    /// would open behind that app's. The keyboard has to be asked for from that app.
+    private func bringToFront() {
+        window.makeKeyAndOrderFront(nil)
+        if let front = NSWorkspace.shared.frontmostApplication, front != .current {
+            NSRunningApplication.current.activate(from: front, options: [])
+        } else {
+            NSApp.activate()
+        }
+    }
+}
+
+extension NSApplication {
+    /// In the Dock and the app switcher, or in neither. The menu bar icon stays either way.
+    func setInDock(_ inDock: Bool) {
+        let policy: ActivationPolicy = inDock ? .regular : .accessory
+        if activationPolicy() != policy {
+            setActivationPolicy(policy)
         }
     }
 }

@@ -73,12 +73,13 @@ struct SummarizeCommand: AsyncParsableCommand {
         Console.write("Summary: \(file.path)\n")
     }
 
-    /// A path, or just a folder name from `listener sessions`.
+    /// A path, or just a folder name from `listener sessions` or among the recordings.
     private func resolve(_ text: String, settings: Settings) -> URL {
         let path = ListenerPaths.current.expandingTilde(text)
         if path.contains("/") {
             return URL(fileURLWithPath: path)
         }
-        return SessionStore.root(for: settings.storage).appendingPathComponent(path)
+        let folders = SessionStore.roots(for: settings.storage).map { $0.appendingPathComponent(path) }
+        return folders.first { FileManager.default.fileExists(atPath: $0.path) } ?? folders[0]
     }
 }

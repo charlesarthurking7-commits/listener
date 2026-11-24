@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import ListenerCore
 import ListenerMac
+import Synchronization
 
 struct ReplayCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -12,7 +13,8 @@ struct ReplayCommand: AsyncParsableCommand {
             speech-to-text, transcript, answer and saving code a live call uses. With
             --script the transcript comes from the script instead of the configured
             speech-to-text, so the run is fast and repeatable. --ask-at asks for answers
-            at those points in the recording and prints a latency table at the end.
+            at those points in the recording and prints a latency table at the end. With
+            --screens those can be answers about the screen, from pictures in its place.
             """
     )
 
@@ -37,19 +39,51 @@ struct ReplayCommand: AsyncParsableCommand {
     @Option(help: "What --ask-at asks for: quick, deep or recap.")
     var tier: AnswerTier = .quick
 
+    @Option(
+        help: """
+            What each --ask-at time asks for, in place of --tier: quick, deep, recap, plan, keep (a page for \
+            the plan), solution or screen. One for every time, or one each, e.g. keep,keep,plan.
+            """)
+    var ask: String?
+
+    @Option(
+        help: """
+            Pictures to stand in for your screen, PNG or JPEG, e.g. readme.png,data.png. Each answer about \
+            the screen and each kept page takes the next one; the last stays up.
+            """)
+    var screens: String?
+
     func validate() throws {
         guard speed > 0, speed <= 20 else {
             throw ValidationError("--speed must be more than 0 and at most 20.")
         }
+        let times: [Double]
         do {
-            _ = try askAt.map(AskSchedule.parse)
+            times = try askAt.map(AskSchedule.parse) ?? []
         } catch {
             throw ValidationError("--ask-at: \(error)")
         }
-        for path in [me, them] + [script].compactMap(\.self) where !FileManager.default.fileExists(atPath: expand(path))
-        {
+        do {
+            _ = try commands(count: times.count)
+        } catch {
+            throw ValidationError("--ask: \(error)")
+        }
+        for path in [me, them] + [script].compactMap(\.self) + screenPaths
+        where !FileManager.default.fileExists(atPath: expand(path)) {
             throw ValidationError("\(path) does not exist.")
         }
+    }
+
+    /// What each --ask-at time asks for.
+    private func commands(count: Int) throws -> [TerminalCommand] {
+        guard let ask else {
+            return Array(repeating: .answer(tier), count: count)
+        }
+        return try TerminalCommand.schedule(ask, count: count)
+    }
+
+    private var screenPaths: [String] {
+        (screens ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
     func run() async throws {
@@ -65,7 +99,7 @@ struct ReplayCommand: AsyncParsableCommand {
         // nothing leaves it alone.
         let usesClaude = !askTimes.isEmpty || settings.summary.enabled
         let (notices, noticeContinuation) = AsyncStream.makeStream(of: TerminalInput.self)
-        let replay = try SessionFactory.replay(
+        var replay = try SessionFactory.replay(
             settings: settings,
             secrets: usesClaude ? StandardSecrets.chain() : ChainedSecretStore([]),
             callbacks: .terminal(noticeContinuation),
@@ -74,6 +108,9 @@ struct ReplayCommand: AsyncParsableCommand {
             script: conversation,
             speed: speed
         )
+        if !screenPaths.isEmpty {
+            replay.components.screen = try FileScreenCamera(files: screenPaths.map { URL(fileURLWithPath: expand($0)) })
+        }
         if replay.components.languageModel == nil && !askTimes.isEmpty {
             Console.error("No Anthropic API key, so --ask-at answers will fail. Run: listener secrets set anthropic")
         }
@@ -82,7 +119,8 @@ struct ReplayCommand: AsyncParsableCommand {
         Console.write("Replaying at \(speed)x speed. Ctrl-C stops early and saves.\n\n")
         try await session.start()
 
-        let inputs = [schedule(askTimes, from: .now), endOfAudio(replay.sources), notices]
+        let asks = Array(zip(askTimes, try commands(count: askTimes.count)))
+        let inputs = [schedule(asks, from: .now), endOfAudio(replay.sources), notices]
         await TerminalSession(session: session, style: Console.style, acceptsTyping: false).run(extraInputs: inputs)
         if !askTimes.isEmpty {
             Console.write("\n" + LatencyReport.render(await session.answers))
@@ -90,13 +128,15 @@ struct ReplayCommand: AsyncParsableCommand {
     }
 
     /// Asks at each time in the recording, scaled by the playback speed.
-    private func schedule(_ times: [Double], from start: ContinuousClock.Instant) -> AsyncStream<TerminalInput> {
-        let (speed, tier) = (speed, tier)
+    private func schedule(
+        _ asks: [(Double, TerminalCommand)], from start: ContinuousClock.Instant
+    ) -> AsyncStream<TerminalInput> {
+        let speed = speed
         return AsyncStream { continuation in
             let task = Task {
-                for time in times {
+                for (time, command) in asks {
                     try await Task.sleep(until: start + .seconds(time / speed), clock: .continuous)
-                    continuation.yield(.ask(tier))
+                    continuation.yield(.command(command))
                 }
                 continuation.finish()
             }
@@ -123,3 +163,30 @@ struct ReplayCommand: AsyncParsableCommand {
 }
 
 extension AnswerTier: ExpressibleByArgument {}
+
+/// Pictures from files in place of the screen, for a replay: each one asked for is the
+/// next file, and the last stays up.
+final class FileScreenCamera: ScreenCamera {
+    private let pictures: [PromptImage]
+    private let taken = Mutex(0)
+
+    init(files: [URL]) throws {
+        pictures = try files.map { file in
+            let mediaType: String
+            switch file.pathExtension.lowercased() {
+            case "png": mediaType = "image/png"
+            case "jpg", "jpeg": mediaType = "image/jpeg"
+            default: throw ValidationError("\(file.lastPathComponent) is not a PNG or JPEG picture.")
+            }
+            return PromptImage(data: try Data(contentsOf: file), mediaType: mediaType)
+        }
+    }
+
+    func picture() async throws -> PromptImage {
+        let index = taken.withLock { count in
+            defer { count += 1 }
+            return count
+        }
+        return pictures[min(index, pictures.count - 1)]
+    }
+}

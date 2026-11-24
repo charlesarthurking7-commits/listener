@@ -12,6 +12,8 @@ struct MainWindowView: View {
                 switch model.section {
                 case .calls:
                     CallsView(model: model.calls)
+                case .recordings:
+                    CallsView(model: model.recordings)
                 case .callTypes:
                     CallTypesView(model: model.callTypes)
                 case .dictionary:
@@ -23,11 +25,11 @@ struct MainWindowView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(Theme.text)
         }
         .background(Theme.canvas)
         .tint(Theme.accent)
         .font(.geist(13))
-        .foregroundStyle(Theme.text)
     }
 }
 
@@ -42,62 +44,68 @@ struct VerticalHairline: View {
     }
 }
 
-/// The bar across the top of a section: as tall as the title bar, so the window buttons
-/// and the section's controls line up, and it moves the window when dragged.
+/// The bar across the top of a column: as tall as the title bar, so the window buttons,
+/// the section's title and its controls share one line, over a hairline. Dragging it
+/// moves the window.
 struct SectionBar<Content: View>: View {
+    /// A page's own inset, so its bar lines up with what is under it. A list column's
+    /// is narrower.
+    var inset: CGFloat = Theme.pageInset
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        HStack(spacing: 8, content: content)
-            .padding(.horizontal, 20)
-            .frame(height: Theme.headerHeight)
-            .frame(maxWidth: .infinity)
-            .background(WindowDragArea())
+        VStack(spacing: 0) {
+            HStack(spacing: 8, content: content)
+                .padding(.horizontal, inset)
+                .frame(height: Theme.headerHeight)
+                .frame(maxWidth: .infinity)
+                .background(WindowDragArea())
+            Hairline()
+        }
     }
 }
 
-/// A section's title, set large at the top of its column, with a line on what it holds
-/// under it and its controls on the right. Dragging it moves the window.
+/// A section's bar with its title, a line on what it holds beside it, and its controls
+/// on the right.
 struct PageHeader<Accessory: View>: View {
     let title: String
     var subtitle: String?
-    var inset: CGFloat = 28
+    var inset: CGFloat = Theme.pageInset
     @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .heading(26)
+        SectionBar(inset: inset) {
+            Text(title)
+                .heading(15)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.geist(12.5))
+                    .foregroundStyle(Theme.tertiaryText)
                     .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.geist(13))
-                        .foregroundStyle(Theme.tertiaryText)
-                        .lineLimit(1)
-                }
+                    .padding(.leading, 4)
             }
-            .layoutPriority(1)
             Spacer(minLength: 12)
             accessory()
         }
-        .padding(.horizontal, inset)
-        .padding(.top, 24)
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(WindowDragArea())
     }
 }
 
 extension PageHeader where Accessory == EmptyView {
-    init(title: String, subtitle: String? = nil, inset: CGFloat = 28) {
+    init(title: String, subtitle: String? = nil, inset: CGFloat = Theme.pageInset) {
         self.init(title: title, subtitle: subtitle, inset: inset) { EmptyView() }
     }
 }
 
+/// The app's name, the call button and the sections, on the icon's ink in light and dark
+/// mode alike.
 private struct Sidebar: View {
     let model: MainWindowModel
+    /// The window's own light or dark, for what opens out of the sidebar: the sidebar
+    /// itself is always laid out dark.
+    @Environment(\.colorScheme) private var windowScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -105,10 +113,10 @@ private struct Sidebar: View {
             Color.clear
                 .frame(height: Theme.headerHeight)
                 .background(WindowDragArea())
-            HStack(spacing: 10) {
-                AppMark(size: 24)
+            HStack(spacing: 9) {
+                AppMark(size: 15, tile: false)
                 Text("Listener")
-                    .heading(18)
+                    .heading(15)
             }
             .padding(.horizontal, 12)
             VStack(alignment: .leading, spacing: 6) {
@@ -120,8 +128,8 @@ private struct Sidebar: View {
                     CallTypePicker(model: model)
                 }
             }
-            .padding(.top, 24)
-            VStack(spacing: 1) {
+            .padding(.top, 18)
+            VStack(spacing: 2) {
                 ForEach(MainWindowModel.Section.allCases) { section in
                     NavRow(
                         title: section.title, symbol: section.symbol, count: model.count(for: section),
@@ -131,23 +139,28 @@ private struct Sidebar: View {
                     }
                 }
             }
-            .padding(.top, 22)
+            .padding(.top, 18)
             Spacer(minLength: 16)
             AppNotices(model: model.call)
-            MonthFigure(model: model.calls)
-                .padding(.horizontal, 14)
-            CallStatusLine(model: model)
-                .padding(.horizontal, 14)
+            Hairline()
+                .padding(.horizontal, 10)
+            MonthFigure(spending: model.monthSpending, popoverScheme: windowScheme)
+                .padding(.horizontal, 10)
                 .padding(.top, 14)
+            CallStatusLine(model: model)
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 16)
         .frame(width: 220)
+        .foregroundStyle(Theme.text)
+        .background(Theme.sidebar)
+        .environment(\.colorScheme, .dark)
     }
 }
 
-/// A place to go in a sidebar: the window's sections, or the pages of Settings. The one
-/// that is open sits on a tile.
+/// A place to go in a sidebar: the window's sections, or the pages of Settings.
 struct NavRow: View {
     let title: String
     let symbol: String
@@ -158,29 +171,25 @@ struct NavRow: View {
 
     var body: some View {
         Button(action: select) {
-            HStack(spacing: 11) {
+            HStack(spacing: 9) {
                 Image(systemName: symbol)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: 12.5, weight: .regular))
                     .foregroundStyle(isOn ? Theme.text : Theme.tertiaryText)
                     .frame(width: 18)
                 Text(title)
-                    .font(.geist(14, isOn ? .semibold : .medium))
+                    .font(.geist(13, isOn ? .medium : .regular))
                     .foregroundStyle(isOn || hovering ? Theme.text : Theme.secondaryText)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let count {
                     Text("\(count)")
-                        .font(.geist(12.5, .medium))
-                        .monospacedDigit()
+                        .font(.geistMono(11))
                         .foregroundStyle(Theme.tertiaryText)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 38)
-            .background(
-                isOn ? Theme.tile : hovering ? Theme.hover : .clear,
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .rowBackground(isOn: isOn, hovering: hovering, radius: 7)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -196,7 +205,7 @@ private struct CallButton: View {
 
     var body: some View {
         Button(action: model.toggleListening) {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 if model.phase == .listening {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Theme.recording)
@@ -206,24 +215,26 @@ private struct CallButton: View {
                     if let since = model.listeningSince {
                         TimelineView(.periodic(from: since, by: 1)) { context in
                             Text(DisplayFormat.clock(context.date.timeIntervalSince(since)))
-                                .font(.geist(13, .medium))
-                                .monospacedDigit()
+                                .font(.geistMono(12, .medium))
                                 .foregroundStyle(Theme.recordingText)
                         }
                     }
                 } else {
                     Image(systemName: "mic.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .medium))
                     Text(model.phase == .starting ? "Starting…" : model.phase == .stopping ? "Saving…" : "Start call")
+                        .fixedSize()
                     Spacer(minLength: 4)
                     if let hotkey = model.activeHotkeys[.toggleListening] {
-                        Text(hotkey.displayString)
-                            .font(.geist(11.5, .medium))
-                            .foregroundStyle(Theme.onInk.opacity(0.7))
-                            .padding(.horizontal, 7)
-                            .frame(height: 20)
-                            .background(Theme.onInk.opacity(0.13), in: Capsule())
-                            .accessibilityLabel(hotkey.spokenName)
+                        // A shortcut with many keys is left to the tooltip.
+                        ViewThatFits(in: .horizontal) {
+                            Text(hotkey.displayString)
+                                .font(.geist(11.5, .medium))
+                                .foregroundStyle(Theme.onAccent.opacity(0.75))
+                                .fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                        .accessibilityLabel(hotkey.spokenName)
                     }
                 }
             }
@@ -231,59 +242,154 @@ private struct CallButton: View {
         }
         .buttonStyle(CallButtonStyle(listening: model.phase == .listening))
         .disabled(model.phase == .starting || model.phase == .stopping)
-        .help(model.phase == .listening ? "Stop listening and save the call" : "Start listening")
+        .help(help)
+    }
+
+    private var help: String {
+        if model.phase == .listening {
+            return "Stop listening and save the call"
+        }
+        guard let hotkey = model.activeHotkeys[.toggleListening] else {
+            return "Start listening"
+        }
+        return "Start listening (\(hotkey.displayString))"
     }
 }
 
 private struct CallButtonStyle: ButtonStyle {
     let listening: Bool
+    @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         configuration.label
-            .font(.geist(14, .medium))
-            .foregroundStyle(listening ? Theme.text : Theme.onInk)
-            .padding(.leading, 14)
-            .padding(.trailing, listening ? 14 : 10)
-            .frame(height: 40)
-            .background(listening ? Theme.recordingTint : Theme.ink, in: Capsule())
+            .font(.geist(13.5, .medium))
+            .foregroundStyle(listening ? Theme.text : Theme.onAccent)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(listening ? Theme.recordingTint : Theme.accent, in: shape)
             .overlay {
                 if listening {
-                    Capsule().strokeBorder(Theme.recording.opacity(0.3), lineWidth: 1)
+                    shape.strokeBorder(Theme.recording.opacity(0.4), lineWidth: 1)
+                } else {
+                    shape.fill(configuration.isPressed ? .black.opacity(0.16) : .white.opacity(hovering ? 0.1 : 0))
                 }
             }
-            .overlay {
-                if configuration.isPressed {
-                    Capsule().fill(.black.opacity(0.15))
-                }
-            }
-            .contentShape(Capsule())
+            .contentShape(shape)
+            .onHover { hovering = $0 }
     }
 }
 
-/// What calls have cost on Claude and speech to text this month.
+/// Everything Listener has cost this month, as one figure. A click shows what it went on.
 private struct MonthFigure: View {
-    let model: CallsModel
+    let spending: MonthSpending
+    let popoverScheme: ColorScheme
+    @State private var showsBreakdown = false
+    @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(DisplayFormat.cost(model.monthCost))
-                .heading(26)
-                .monospacedDigit()
-            Text(calls)
-                .font(.geist(12))
-                .foregroundStyle(Theme.tertiaryText)
-                .lineLimit(1)
+        Button {
+            showsBreakdown = true
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(DisplayFormat.cost(spending.total))
+                    .font(.geistMono(12, .medium))
+                Text("this month")
+                    .font(.geist(12))
+                    .foregroundStyle(hovering ? Theme.secondaryText : Theme.tertiaryText)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .opacity(hovering ? 1 : 0)
+            }
+            .contentShape(Rectangle())
         }
-        .help("What calls have cost on Claude and speech to text since the 1st")
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("What Listener has cost since the 1st. Click to see what it went on.")
+        .accessibilityLabel("\(DisplayFormat.cost(spending.total)) this month")
+        .accessibilityHint("Shows what it went on")
+        .popover(isPresented: $showsBreakdown, arrowEdge: .trailing) {
+            SpendingBreakdown(spending: spending)
+                .environment(\.colorScheme, popoverScheme)
+        }
+    }
+}
+
+/// The month's cost by what it went on: calls, recordings and dictation, with what each
+/// paid for.
+private struct SpendingBreakdown: View {
+    let spending: MonthSpending
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            row("Calls", spending.calls, detail: callsDetail)
+            Hairline()
+            row(
+                "Recordings", spending.recordings,
+                detail: "Summaries by Claude. Transcribing is done on this Mac, free.")
+            Hairline()
+            row("Dictation", spending.dictation, detail: dictationDetail)
+            Hairline()
+            HStack(alignment: .firstTextBaseline) {
+                Text(Self.monthName)
+                    .font(.geist(13, .medium))
+                Spacer(minLength: 12)
+                Text(DisplayFormat.cost(spending.total))
+                    .font(.geistMono(13, .medium))
+            }
+        }
+        .foregroundStyle(Theme.text)
+        .padding(16)
+        .frame(width: 300)
+    }
+
+    private func row(_ title: String, _ part: MonthSpending.Part, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
+                    .font(.geist(13, .medium))
+                Text("\(part.count)")
+                    .font(.geistMono(11))
+                    .foregroundStyle(Theme.tertiaryText)
+                Spacer(minLength: 12)
+                Text(DisplayFormat.cost(part.total))
+                    .font(.geistMono(12))
+            }
+            Text(detail)
+                .font(.geist(11.5))
+                .lineSpacing(2)
+                .foregroundStyle(Theme.tertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         .accessibilityElement(children: .combine)
     }
 
-    private var calls: String {
-        switch model.monthCalls {
-        case 0: "no calls this month"
-        case 1: "spent on 1 call this month"
-        default: "spent on \(model.monthCalls) calls this month"
+    private var callsDetail: String {
+        let calls = spending.calls
+        guard calls.speech > 0 else {
+            return "Answers and summaries by Claude. Speech is recognised on this Mac, free."
         }
+        return "Answers and summaries by Claude \(DisplayFormat.cost(calls.claude)), "
+            + "speech to text \(DisplayFormat.cost(calls.speech))."
+    }
+
+    private var dictationDetail: String {
+        let detail = "Tidying by Claude. Speech is recognised on this Mac, free."
+        guard let since = spending.dictationCountedFrom else {
+            return detail
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "d MMMM"
+        return "\(detail) Counted from \(formatter.string(from: since)): earlier dictations are not in this."
+    }
+
+    private static var monthName: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "MMMM"
+        return formatter.string(from: Date())
     }
 }
 
@@ -300,7 +406,8 @@ private struct AppNotices: View {
                     NoticeBanner(notice: notice, perform: model.perform) { model.dismissAppNotice(notice) }
                 }
             }
-            .padding(.bottom, 14)
+            .padding(.horizontal, 2)
+            .padding(.bottom, 12)
         }
     }
 }
@@ -381,15 +488,13 @@ private struct CallTypePicker: View {
                 Text(article(for: call.callType))
                     .foregroundStyle(Theme.tertiaryText)
                 Text(call.callType)
-                    .fontWeight(.medium)
-                    .underline(color: Theme.strongBorder)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8.5, weight: .semibold))
+                    .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(Theme.tertiaryText)
             }
-            .font(.geist(13))
-            .foregroundStyle(Theme.text)
+            .font(.geist(12.5))
+            .foregroundStyle(Theme.secondaryText)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -408,9 +513,9 @@ private struct CallTypePicker: View {
 private struct PickerButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .padding(.leading, 14)
+            .padding(.leading, 12)
             .padding(.trailing, 8)
-            .frame(height: 28)
+            .frame(height: 26)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
     }

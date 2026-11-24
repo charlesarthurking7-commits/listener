@@ -43,6 +43,18 @@ public struct CallSummary: Sendable, Equatable {
     public struct Section: Sendable, Equatable {
         public var heading: String
         public var text: String
+
+        /// The section's items when it is written as a list, as a recording's main
+        /// points are. Nil for prose.
+        public var bullets: [String]? {
+            let lines = text.split(whereSeparator: \.isNewline).enumerated().map {
+                Line(index: $0.offset, text: String($0.element))
+            }
+            guard lines.contains(where: { CallSummary.listItem($0.text[...]) != nil }) else {
+                return nil
+            }
+            return CallSummary.items(in: lines).map(\.text)
+        }
     }
 
     /// What the call was about. Nil for notes without one, such as older summaries,

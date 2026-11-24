@@ -11,29 +11,17 @@ struct CallDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             SectionBar {
-                Chips(
-                    options: [
-                        .init(value: CallsModel.Tab.summary, title: "Summary"),
-                        .init(value: .transcript, title: "Transcript"),
-                        .init(value: .answers, title: "Answers", count: detail.answers.count),
-                    ], selection: $model.tab, label: "Show"
-                )
-                .padding(.leading, 12)
-                Spacer()
-                switch model.tab {
+                Segments(options: tabs, selection: $model.tab, label: "Show")
+                    .fixedSize()
+                Spacer(minLength: 0)
+                switch tab {
                 case .summary:
                     if detail.summary?.email != nil {
-                        Button(action: model.copyEmail) {
-                            Label("Copy follow-up email", systemImage: "envelope")
-                        }
-                        .buttonStyle(PillButtonStyle())
+                        CopyButton(title: "Copy follow-up email", symbol: "envelope", action: model.copyEmail)
                     }
                 case .transcript:
-                    Button(action: model.copyTranscript) {
-                        Label("Copy transcript", systemImage: "doc.on.doc")
-                    }
-                    .buttonStyle(PillButtonStyle())
-                    .disabled(detail.turns.isEmpty)
+                    CopyButton(title: "Copy transcript", symbol: "doc.on.doc", action: model.copyTranscript)
+                        .disabled(detail.turns.isEmpty)
                 case .answers:
                     EmptyView()
                 }
@@ -41,7 +29,7 @@ struct CallDetailView: View {
                     Image(systemName: "folder")
                 }
                 .buttonStyle(IconButtonStyle())
-                .help("Show the call's files in Finder")
+                .help("Show its files in Finder")
                 .accessibilityLabel("Show in Finder")
                 Menu {
                     if detail.summaryMarkdown != nil {
@@ -54,7 +42,9 @@ struct CallDetailView: View {
                         )
                         .disabled(model.isWritingSummary || detail.turns.isEmpty)
                     }
-                    Button("Open Sessions Folder", action: model.openSessionsFolder)
+                    Button(
+                        model.kind == .recordings ? "Open Recordings Folder" : "Open Sessions Folder",
+                        action: model.openFolder)
                     Divider()
                     Button("Move to Bin…", action: model.delete)
                 } label: {
@@ -73,7 +63,7 @@ struct CallDetailView: View {
                             .padding(.bottom, 18)
                     }
                     CallHeading(detail: detail)
-                    switch model.tab {
+                    switch tab {
                     case .summary:
                         SummaryPage(model: model, detail: detail)
                     case .transcript:
@@ -82,13 +72,53 @@ struct CallDetailView: View {
                         AnswersPage(model: model, detail: detail)
                     }
                 }
-                .frame(maxWidth: 680, alignment: .leading)
-                .padding(.horizontal, 32)
-                .padding(.top, 18)
+                .frame(maxWidth: 700, alignment: .leading)
+                .padding(.horizontal, Theme.pageInset)
+                .padding(.top, 24)
                 .padding(.bottom, 40)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+}
+
+extension CallDetailView {
+    /// Nobody asked for answers on a recording, so it has no tab for them.
+    private var tabs: [Segments<CallsModel.Tab>.Option] {
+        let tabs: [Segments<CallsModel.Tab>.Option] = [
+            .init(value: .summary, title: "Summary"), .init(value: .transcript, title: "Transcript"),
+        ]
+        guard detail.call.recording == nil else {
+            return tabs
+        }
+        return tabs + [.init(value: .answers, title: "Answers", count: detail.answers.count)]
+    }
+
+    /// The tab on screen: a recording opened from a call's Answers shows its summary.
+    private var tab: CallsModel.Tab {
+        detail.call.recording != nil && model.tab == .answers ? .summary : model.tab
+    }
+}
+
+/// The bar's one button with words on it, which shrinks to its icon in a narrow window.
+private struct CopyButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ViewThatFits(in: .horizontal) {
+                Label(title, systemImage: symbol)
+                    .fixedSize()
+                Image(systemName: symbol)
+                    .imageScale(.small)
+            }
+        }
+        .buttonStyle(SoftButtonStyle())
+        .layoutPriority(1)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 
@@ -100,24 +130,26 @@ private struct CallHeading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(kicker)
-                .font(.geist(13))
+                .font(.geist(12.5))
                 .foregroundStyle(Theme.tertiaryText)
-                .padding(.horizontal, 4)
             Text(CallText.title(detail.call))
-                .heading(30)
+                .heading(24)
                 .lineSpacing(2)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
                 .padding(.top, 6)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 22) {
+            if let recording = detail.call.recording {
+                RecordingSource(source: recording.source)
+                    .padding(.top, 8)
+            }
+            VStack(alignment: .leading, spacing: 18) {
                 Figures(detail: detail)
                 if !detail.turns.isEmpty {
                     CallTimeline(detail: detail)
                 }
             }
-            .padding(20)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .tile()
             .padding(.top, 20)
@@ -130,7 +162,34 @@ private struct CallHeading: View {
     }
 }
 
-/// The call's length, how long each side spoke, its turns and its cost, large.
+/// Where a recording came from: its link, which opens in the browser, or its file's name.
+private struct RecordingSource: View {
+    let source: String
+
+    var body: some View {
+        if let link = URL(string: source), link.scheme?.hasPrefix("http") == true {
+            Link(destination: link) {
+                Label(source, systemImage: "link")
+                    .labelStyle(CompactLabelStyle(spacing: 5))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .font(.geist(12.5))
+            .foregroundStyle(Theme.accentText)
+            .help("Open the link")
+        } else {
+            Label(source, systemImage: "doc")
+                .labelStyle(CompactLabelStyle(spacing: 5))
+                .font(.geist(12.5))
+                .foregroundStyle(Theme.tertiaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+    }
+}
+
+/// The call's length, how long each side spoke, its turns and its cost. A recording has
+/// no sides to tell apart.
 private struct Figures: View {
     let detail: CallDetail
 
@@ -138,11 +197,11 @@ private struct Figures: View {
         let call = detail.call
         let me = detail.talkTime[.me] ?? 0
         let them = detail.talkTime[.them] ?? 0
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 8) {
             if let duration = call.duration {
                 Figure(value: DisplayFormat.clock(duration), label: "Length")
             }
-            if me > 0 || them > 0 {
+            if call.recording == nil, me > 0 || them > 0 {
                 Figure(value: DisplayFormat.clock(me), label: "You spoke")
                 Figure(value: DisplayFormat.clock(them), label: "They spoke")
             }
@@ -162,41 +221,50 @@ private struct Figure: View {
     let label: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .heading(22)
-                .monospacedDigit()
+                .font(.geistMono(17))
+                .tracking(-0.4)
             Text(label)
-                .font(.geist(12.5))
+                .font(.geist(12))
                 .foregroundStyle(Theme.tertiaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Who spoke when, as one bar across the call: you in ink, them in grey, and a dot over
-/// each moment an answer was asked for, named where there is room.
+/// Who spoke when, as one bar across the call: you in the text colour, them in grey, and
+/// a mark in the accent over each moment an answer was asked for, named where there is
+/// room.
 private struct CallTimeline: View {
     let detail: CallDetail
 
     var body: some View {
         let length = max(detail.call.duration ?? 0, detail.turns.map(\.end).max() ?? 0, 1)
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             Canvas { context, size in
                 draw(length: length, in: &context, size: size)
             }
-            .frame(height: 30)
+            // The room over the bar is for the marks of answers, which a recording never has.
+            .frame(height: detail.call.recording == nil ? 30 : 8)
             HStack(spacing: 14) {
                 Text("0:00")
+                    .font(.geistMono(11))
                 Spacer(minLength: 8)
-                Key(color: Theme.ink, label: "You")
-                Key(color: Theme.otherSpeaker, label: "Them")
+                if detail.call.recording == nil {
+                    Key(color: Theme.text, label: "You")
+                    Key(color: Theme.otherSpeaker, label: "Them")
+                } else {
+                    Key(color: Theme.otherSpeaker, label: "Speech")
+                }
                 Spacer(minLength: 8)
                 Text(DisplayFormat.clock(length))
+                    .font(.geistMono(11))
             }
             .font(.geist(12))
-            .monospacedDigit()
             .foregroundStyle(Theme.tertiaryText)
         }
         .accessibilityElement(children: .ignore)
@@ -204,8 +272,8 @@ private struct CallTimeline: View {
     }
 
     private func draw(length: Double, in context: inout GraphicsContext, size: CGSize) {
-        let bar = CGRect(x: 0, y: size.height - 6, width: size.width, height: 6)
-        let track = Path(roundedRect: bar, cornerRadius: 3)
+        let bar = CGRect(x: 0, y: size.height - 8, width: size.width, height: 8)
+        let track = Path(roundedRect: bar, cornerRadius: 2)
         context.fill(track, with: .color(Theme.selection))
         var turns = context
         turns.clip(to: track)
@@ -214,31 +282,42 @@ private struct CallTimeline: View {
             let end = max(turn.end / length * size.width, start + 1.5)
             turns.fill(
                 Path(CGRect(x: start, y: bar.minY, width: end - start, height: bar.height)),
-                with: .color(turn.speaker == .me ? Theme.ink : Theme.otherSpeaker))
+                with: .color(turn.speaker == .me ? Theme.text : Theme.otherSpeaker))
         }
+        let answers = detail.answers.sorted { $0.askedAt < $1.askedAt }
+        let marks = answers.map { min(max($0.askedAt / length * size.width, 1), size.width - 1) }
         var labelEnd = -CGFloat.infinity
-        for answer in detail.answers.sorted(by: { $0.askedAt < $1.askedAt }) {
-            let x = min(max(answer.askedAt / length * size.width, 3.5), size.width - 3.5)
-            context.fill(
-                Path(ellipseIn: CGRect(x: x - 3.5, y: 4.5, width: 7, height: 7)), with: .color(Theme.accent))
+        for (index, answer) in answers.enumerated() {
+            let x = marks[index]
+            // A line down to the bar, with a square on top of it.
+            context.fill(Path(CGRect(x: x - 0.75, y: 6, width: 1.5, height: bar.minY - 6)), with: .color(Theme.accent))
+            context.fill(Path(CGRect(x: x - 3, y: 3, width: 6, height: 6)), with: .color(Theme.accent))
             let label = context.resolve(
-                Text("\(answer.tier.title) answer, \(DisplayFormat.clock(answer.askedAt))")
+                Text("\(Self.label(for: AnswerKind(answer))) \(DisplayFormat.clock(answer.askedAt))")
                     .font(.geist(11.5, .medium))
                     .foregroundStyle(Theme.accentText))
-            // Right of the dot where it fits, otherwise left of it, and never over the last.
+            // Right of the mark where it fits, otherwise left of it, and never over the
+            // last label or the marks either side.
             let width = label.measure(in: CGSize(width: 400, height: 20)).width
-            if x + 8 + width <= size.width, x + 8 > labelEnd + 12 {
-                context.draw(label, at: CGPoint(x: x + 8, y: 8), anchor: .leading)
-                labelEnd = x + 8 + width
-            } else if x - 8 - width > max(labelEnd + 12, 0) {
-                context.draw(label, at: CGPoint(x: x - 8, y: 8), anchor: .trailing)
+            let next = index + 1 < marks.count ? marks[index + 1] - 8 : size.width
+            let previous = index > 0 ? marks[index - 1] + 8 : 0
+            if x + 9 + width <= next, x + 9 > labelEnd + 12 {
+                context.draw(label, at: CGPoint(x: x + 9, y: 7), anchor: .leading)
+                labelEnd = x + 9 + width
+            } else if x - 9 - width > max(labelEnd + 12, previous) {
+                context.draw(label, at: CGPoint(x: x - 9, y: 7), anchor: .trailing)
                 labelEnd = x
             }
         }
     }
 
+    /// What a mark on the timeline is: "Deep answer", or just "Plan" or "Solution".
+    private static func label(for kind: AnswerKind) -> String {
+        kind == .plan || kind == .solution ? kind.title : "\(kind.title) answer"
+    }
+
     private func spokenLabel(length: Double) -> String {
-        let answers = detail.answers.map { "\($0.tier.noun) at \(DisplayFormat.clock($0.askedAt))" }
+        let answers = detail.answers.map { "\(AnswerKind($0).noun) at \(DisplayFormat.clock($0.askedAt))" }
         return (["Who spoke when, over \(DisplayFormat.clock(length))"] + answers).joined(separator: "; ")
     }
 }
@@ -249,7 +328,7 @@ private struct Key: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle()
+            RoundedRectangle(cornerRadius: 2)
                 .fill(color)
                 .frame(width: 8, height: 8)
             Text(label)
@@ -268,34 +347,31 @@ private struct SummaryPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 if !summary.summary.isEmpty {
                     SectionHeading("Summary")
-                        .padding(.top, 32)
-                    VStack(alignment: .leading, spacing: 12) {
+                        .padding(.top, 28)
+                    VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(summary.summary.enumerated()), id: \.offset) { index, line in
                             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                                Text("\(index + 1)")
-                                    .font(.geist(13, .semibold))
-                                    .monospacedDigit()
+                                Text(String(format: "%02d", index + 1))
+                                    .font(.geistMono(11))
                                     .foregroundStyle(Theme.tertiaryText)
-                                    .frame(width: 24, alignment: .leading)
+                                    .frame(width: 30, alignment: .leading)
                                 MarkdownText(line)
                             }
                         }
                     }
-                    .padding(20)
-                    .tile()
                 }
                 let mine = summary.actionItems.filter(\.isMine)
                 let others = summary.actionItems.filter { !$0.isMine }
                 if !mine.isEmpty {
                     ActionItemList(title: "Your action items", items: mine) { model.setDone($0, for: $1) }
-                        .padding(.top, 32)
+                        .padding(.top, 28)
                 }
                 if !others.isEmpty {
                     ActionItemList(title: "Waiting on others", items: others) { model.setDone($0, for: $1) }
-                        .padding(.top, 32)
+                        .padding(.top, 28)
                 }
                 if !summary.decisions.isEmpty || !summary.openQuestions.isEmpty {
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: 28) {
                         if !summary.decisions.isEmpty {
                             Lines(title: "Decided", lines: summary.decisions)
                         }
@@ -304,30 +380,32 @@ private struct SummaryPage: View {
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 32)
+                    .padding(.top, 28)
                 }
                 if let email = summary.email {
                     EmailSection(email: email, copy: model.copyEmail)
-                        .padding(.top, 32)
+                        .padding(.top, 28)
                 }
                 ForEach(Array(summary.other.enumerated()), id: \.offset) { _, section in
-                    SectionHeading(section.heading)
-                        .padding(.top, 32)
-                    MarkdownText(section.text)
-                        .padding(20)
-                        .tile()
+                    if let bullets = section.bullets {
+                        Lines(title: section.heading, lines: bullets)
+                            .padding(.top, 28)
+                    } else {
+                        SectionHeading(section.heading)
+                            .padding(.top, 28)
+                        MarkdownText(section.text)
+                    }
                 }
                 if summary.cutShort {
                     Text("The summary reached its length limit, so its end is missing.")
                         .font(.geist(12.5))
                         .foregroundStyle(Theme.tertiaryText)
-                        .padding(.horizontal, 4)
                         .padding(.top, 16)
                 }
             }
         } else {
             NoSummary(model: model, detail: detail)
-                .padding(.top, 32)
+                .padding(.top, 28)
         }
     }
 }
@@ -339,23 +417,23 @@ private struct NoSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .heading(18)
+                .heading(15)
                 .accessibilityAddTraits(.isHeader)
             Text(reason)
-                .font(.geist(15))
-                .lineSpacing(5)
+                .font(.geist(14))
+                .lineSpacing(4)
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if model.canWriteSummary && !detail.turns.isEmpty && !detail.call.summaryDue {
                 Button(action: model.writeSummary) {
                     Label(model.isWritingSummary ? "Writing…" : "Write the Summary", systemImage: "sparkles")
                 }
-                .buttonStyle(PillButtonStyle(kind: .ink))
+                .buttonStyle(FilledButtonStyle())
                 .disabled(model.isWritingSummary)
                 .padding(.top, 8)
             }
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tile()
     }
@@ -364,17 +442,24 @@ private struct NoSummary: View {
         detail.call.summaryDue || model.isWritingSummary ? "Writing the summary…" : "No summary"
     }
 
+    private var isRecording: Bool { detail.call.recording != nil }
+
     private var reason: String {
         if detail.call.summaryDue || model.isWritingSummary {
-            return "Claude is writing the notes for this call. They show here when they are ready."
+            let what = isRecording ? "recording" : "call"
+            return "Claude is writing the notes for this \(what). They show here when they are ready."
         }
         if detail.turns.isEmpty {
             return "Nothing was said on this call, so there is nothing to summarise."
         }
         if !model.canWriteSummary {
-            return "Summaries need an Anthropic API key. The transcript and answers are on the other tabs."
+            return isRecording
+                ? "Summaries need an Anthropic API key. The transcript is on the other tab."
+                : "Summaries need an Anthropic API key. The transcript and answers are on the other tabs."
         }
-        return "Claude can write one now from the transcript: what was decided, the action items and a follow-up email."
+        return isRecording
+            ? "Claude can write one now from the transcript: what the recording covers, its main points, and the claims and numbers in it."
+            : "Claude can write one now from the transcript: what was decided, the action items and a follow-up email."
     }
 }
 
@@ -392,7 +477,7 @@ private struct MarkdownText: View {
                 markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
                 ?? AttributedString(text)
         )
-        .font(.geist(15))
+        .font(.geist(14.5))
         .lineSpacing(5)
         .foregroundStyle(Theme.proseText)
         .textSelection(.enabled)
@@ -416,13 +501,13 @@ private struct ActionItemList: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     if index > 0 {
                         Hairline()
-                            .padding(.leading, 29)
+                            .padding(.leading, 28)
                     }
                     ActionItemRow(item: item) { setDone($0, item) }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 2)
             .tile()
         }
     }
@@ -438,9 +523,9 @@ private struct ActionItemRow: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Checkbox(isOn: item.done)
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3.5 }
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
                 (owner + body(ownerName == nil ? capitalisingFirstLetter(item.text) : item.text))
-                    .font(.geist(15))
+                    .font(.geist(14.5))
                     .lineSpacing(4)
                     .foregroundStyle(item.done ? Theme.tertiaryText : Theme.text)
                     .strikethrough(item.done, color: Theme.tertiaryText)
@@ -448,7 +533,7 @@ private struct ActionItemRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 13)
+            .padding(.vertical, 11)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -471,7 +556,7 @@ private struct ActionItemRow: View {
             return Text("")
         }
         let tint = item.done ? Theme.tertiaryText : item.isMine ? Theme.accentText : Theme.amber
-        return Text("\(ownerName)  ").font(.geist(13.5, .semibold)).foregroundColor(tint)
+        return Text("\(ownerName)  ").font(.geist(13.5, .medium)).foregroundColor(tint)
     }
 
     /// Notes write "**Me**: send it", which reads as "send it" once the owner is not shown.
@@ -489,23 +574,27 @@ private struct ActionItemRow: View {
     }
 }
 
-/// What was decided, or what is still open, on a tile of its own.
+/// What was decided, or what is still open: a heading over its lines.
 private struct Lines: View {
     let title: String
     let lines: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.geist(15, .semibold))
-                .accessibilityAddTraits(.isHeader)
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                MarkdownText(line)
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeading(title)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(Theme.tertiaryText)
+                            .frame(width: 4, height: 4)
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
+                        MarkdownText(line)
+                    }
+                }
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tile()
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
@@ -527,22 +616,22 @@ private struct EmailSection: View {
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
-                .buttonStyle(PillButtonStyle(small: true))
+                .buttonStyle(SoftButtonStyle(small: true))
             }
             VStack(alignment: .leading, spacing: 10) {
                 if let subject = email.subject {
                     Text(subject)
-                        .font(.geist(15, .semibold))
+                        .font(.geist(14.5, .medium))
                         .textSelection(.enabled)
                 }
                 Text(email.body)
-                    .font(.geist(15))
+                    .font(.geist(14.5))
                     .lineSpacing(5)
                     .foregroundStyle(Theme.proseText)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(20)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .tile()
         }
@@ -571,25 +660,21 @@ private struct TranscriptPage: View {
     var body: some View {
         if detail.turns.isEmpty {
             Text("Nothing was transcribed on this call.")
-                .font(.geist(15))
+                .font(.geist(14))
                 .foregroundStyle(Theme.secondaryText)
-                .padding(.horizontal, 4)
-                .padding(.top, 32)
+                .padding(.top, 28)
         } else {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(items) { item in
                     switch item {
                     case .turn(let turn):
-                        TranscriptLine(turn: turn, words: words)
+                        TranscriptLine(turn: turn, words: words, showsSpeaker: detail.call.recording == nil)
                     case .answer(let answer):
                         InlineAnswer(answer: answer)
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .tile()
-            .padding(.top, 32)
+            .padding(.top, 20)
         }
     }
 
@@ -615,18 +700,21 @@ private struct TranscriptPage: View {
 private struct TranscriptLine: View {
     let turn: Turn
     let words: [String]
+    /// Off for a recording, where every line would say "Them".
+    var showsSpeaker = true
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(DisplayFormat.clock(turn.start))
-                .font(.geist(12))
-                .monospacedDigit()
+                .font(.geistMono(11))
                 .foregroundStyle(Theme.tertiaryText)
-                .frame(width: 40, alignment: .leading)
+                .frame(width: 42, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
-                Text(turn.speaker.spokenName)
-                    .font(.geist(12, .semibold))
-                    .foregroundStyle(turn.speaker.tint)
+                if showsSpeaker {
+                    Text(turn.speaker.spokenName)
+                        .font(.geist(12, .medium))
+                        .foregroundStyle(turn.speaker.tint)
+                }
                 Text(highlighted)
                     .font(.geist(14))
                     .lineSpacing(4)
@@ -659,13 +747,12 @@ private struct InlineAnswer: View {
     let answer: AnswerRecord
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: 14) {
             Text(DisplayFormat.clock(answer.askedAt))
-                .font(.geist(12))
-                .monospacedDigit()
+                .font(.geistMono(11))
                 .foregroundStyle(Theme.accentText)
-                .frame(width: 40, alignment: .leading)
-                .padding(.top, 13)
+                .frame(width: 42, alignment: .leading)
+                .padding(.top, 15)
             AnswerSummaryCard(answer: answer, compact: true)
         }
         .padding(.vertical, 8)
@@ -681,17 +768,16 @@ private struct AnswersPage: View {
     var body: some View {
         if detail.answers.isEmpty {
             Text("No answers were asked for on this call.")
-                .font(.geist(15))
+                .font(.geist(14))
                 .foregroundStyle(Theme.secondaryText)
-                .padding(.horizontal, 4)
-                .padding(.top, 32)
+                .padding(.top, 28)
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(detail.answers, id: \.id) { answer in
                     AnswerSummaryCard(answer: answer, compact: false) { model.copyAnswer(answer) }
                 }
             }
-            .padding(.top, 32)
+            .padding(.top, 24)
         }
     }
 }
@@ -706,10 +792,9 @@ private struct AnswerSummaryCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
-                TierBadge(tier: answer.tier)
+                KindBadge(kind: AnswerKind(answer))
                 Text(meta)
-                    .font(.geist(12))
-                    .monospacedDigit()
+                    .font(Theme.metaFont)
                     .foregroundStyle(Theme.tertiaryText)
                     .lineLimit(1)
                 Spacer(minLength: 4)
@@ -718,8 +803,8 @@ private struct AnswerSummaryCard: View {
                         Image(systemName: "doc.on.doc")
                     }
                     .buttonStyle(IconButtonStyle(size: 24))
-                    .help("Copy the \(answer.tier.noun), without the notes for you")
-                    .accessibilityLabel("Copy the \(answer.tier.noun)")
+                    .help("Copy the \(AnswerKind(answer).noun), without the notes for you")
+                    .accessibilityLabel("Copy the \(AnswerKind(answer).noun)")
                 }
             }
             if let error = answer.error {
@@ -728,16 +813,16 @@ private struct AnswerSummaryCard: View {
                     .foregroundStyle(Theme.danger)
             }
             ForEach(AnswerMarkup(answer.text).blocks) { block in
-                AnswerLine(block: block, size: compact ? 14 : 15)
+                AnswerLine(block: block, size: compact ? 14 : 14.5)
             }
         }
-        .padding(.leading, compact ? 16 : 20)
-        .padding(.trailing, compact ? 10 : 14)
-        .padding(.vertical, compact ? 14 : 18)
+        .padding(.leading, compact ? 12 : 16)
+        .padding(.trailing, compact ? 8 : 12)
+        .padding(.vertical, compact ? 11 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            compact ? Theme.accentTint : Theme.tile,
-            in: RoundedRectangle(cornerRadius: compact ? 14 : 18, style: .continuous))
+        .panel(
+            compact ? Theme.accentTint : Theme.tile, radius: compact ? 8 : Theme.cardRadius,
+            stroke: compact ? .clear : Theme.border)
     }
 
     private var meta: String {
@@ -747,6 +832,9 @@ private struct AnswerSummaryCard: View {
         }
         if answer.cost > 0 {
             parts.append(DisplayFormat.preciseCost(answer.cost))
+        }
+        if answer.sawScreen == true, answer.screenAsk == nil {
+            parts.append("with your screen")
         }
         if !compact {
             parts.insert("at \(DisplayFormat.clock(answer.askedAt))", at: 0)
@@ -783,6 +871,8 @@ private struct AnswerLine: View {
             .font(.geist(size))
         case .paragraph:
             words
+        case .code:
+            CodeBlock(code: block.text, selectable: true)
         }
     }
 

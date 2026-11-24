@@ -9,6 +9,8 @@ final class FakeTransport: HTTPStreamingTransport {
         case response(status: Int, headers: [String: String] = [:], lines: [String], failure: (any Error)? = nil)
         /// These body lines, then nothing until the reader goes away.
         case openStream(lines: [String])
+        /// The headers arrive only after `delay`, then these body lines.
+        case slowResponse(after: Duration, lines: [String])
         /// The connection fails before any response.
         case connectionFailure(any Error)
         /// No response ever arrives; only cancellation ends the wait.
@@ -57,6 +59,19 @@ final class FakeTransport: HTTPStreamingTransport {
             }
             let terminations = terminationContinuation
             continuation.onTermination = { _ in terminations.yield() }
+            return HTTPStreamingResponse(statusCode: 200, headers: [:], lines: body)
+        case .slowResponse(let delay, let lines):
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                state.withLock { $0.cancelledSends += 1 }
+                throw error
+            }
+            let (body, continuation) = AsyncThrowingStream.makeStream(of: String.self, throwing: (any Error).self)
+            for line in lines {
+                continuation.yield(line)
+            }
+            continuation.finish()
             return HTTPStreamingResponse(statusCode: 200, headers: [:], lines: body)
         case .connectionFailure(let error):
             throw error

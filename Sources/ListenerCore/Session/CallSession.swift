@@ -7,15 +7,20 @@ public struct SessionComponents: Sendable {
     public var speech: any SpeechToTextProvider
     /// Nil disables answers and the summary, e.g. when no API key is configured.
     public var languageModel: (any LanguageModelProvider)?
+    /// Used for answers asked with the screen, and never otherwise. Nil where there is no
+    /// screen to see, as in a replay.
+    public var screen: (any ScreenCamera)?
 
     public init(
         sources: [Speaker: any AudioCaptureSource],
         speech: any SpeechToTextProvider,
-        languageModel: (any LanguageModelProvider)?
+        languageModel: (any LanguageModelProvider)?,
+        screen: (any ScreenCamera)? = nil
     ) {
         self.sources = sources
         self.speech = speech
         self.languageModel = languageModel
+        self.screen = screen
     }
 }
 
@@ -25,7 +30,7 @@ public struct SessionComponents: Sendable {
 ///
 /// The UI talks to it through four calls and one event stream:
 /// - `start()` when the user presses Start (capture never starts on its own),
-/// - `requestAnswer(_:)` on a hotkey, `cancelAnswer()` on Escape,
+/// - `requestAnswer(_:)` or `requestScreenAnswer(_:)` on a hotkey, `cancelAnswer(id:)` on Escape,
 /// - `stop()` when the user presses Stop,
 /// - `events` delivers everything to render, in order.
 ///
@@ -47,6 +52,12 @@ public actor CallSession {
     /// An idle connection is closed by the network or the API after a minute or two, and
     /// the next answer then pays for a new one. A small request this often keeps it open.
     static let keepAliveInterval = Duration.seconds(45)
+    /// A picture of the screen takes a fraction of a second. One that takes longer than
+    /// this is given up on, and the answer goes without it.
+    static let pictureTimeout = Duration.milliseconds(1500)
+    /// The most pages kept for one plan. Each is a full picture of the screen, sent again
+    /// with the plan and with its solution, so more would only make both slower to start.
+    public static let maximumKeptPages = 6
 
     public nonisolated let events: AsyncStream<SessionEvent>
     private let continuation: AsyncStream<SessionEvent>.Continuation
@@ -118,6 +129,22 @@ public actor CallSession {
 
     private var visible: Generation?
     private var draft: Generation?
+    /// The solution to the task on the screen while it is being written. It takes a
+    /// while, so other answers come and go on the card without stopping it.
+    private var background: Generation?
+    /// The plan and the solution for the task on the screen. They go with every later
+    /// screen answer until a new plan is asked for.
+    private var plan: AnswerRecord?
+    private var solution: AnswerRecord?
+    /// Pages of a task kept for its plan, oldest first: what one screen can't show. They
+    /// wait here until a plan is asked for.
+    private var keptPages: [PromptImage] = []
+    /// The pages the task's plan took with it, which its solutions are written from too.
+    /// A plan that fails or is stopped puts them back.
+    private var planPages: [PromptImage] = []
+    /// Counts the plans asked for, so a page still being pictured when one starts is
+    /// not left waiting for the task after it.
+    private var plansAsked = 0
     private var nextAnswerID = 1
     private var nextGenerationKey = 1
     /// Answers already ended whose speech had not ended or had no final yet.
@@ -192,6 +219,7 @@ public actor CallSession {
     /// A rejected key or a mistyped model would otherwise only show at the first hotkey.
     private func checkModels(_ model: any LanguageModelProvider) {
         var models = AnswerTier.allCases.map { settings.answers.settings(for: $0).model }
+        models.append(settings.answers.deepScreen.model)
         if settings.summary.enabled {
             models.append(settings.summary.model.model)
         }
@@ -397,14 +425,9 @@ public actor CallSession {
     /// text. A new request cancels one still streaming. `pressedAt` is when the hotkey
     /// went down, the start of the hotkey latency clock.
     public func requestAnswer(_ tier: AnswerTier, pressedAt: ContinuousClock.Instant = .now) async {
-        guard phase == .running else {
+        guard let hotkey = answerTime(pressedAt) else {
             return
         }
-        guard components.languageModel != nil else {
-            emit(.warning("No language model is configured, so answers are off."))
-            return
-        }
-        let hotkey = sessionTime(pressedAt)
         finishVisible(error: Self.cancelledMessage)
         let speech = timeline.answerSpeech()
 
@@ -415,21 +438,129 @@ public actor CallSession {
             show(drafted, hotkey: hotkey, speech: speech)
             return
         }
-        let request = PromptBuilder(answers: settings.answers, call: call)
-            .answerRequest(tier: tier, transcript: detector.snapshot, now: hotkey, earlierAnswers: answers)
-        show(startGeneration(request, tier: tier, isDraft: false), hotkey: hotkey, speech: speech)
+        let builder = PromptBuilder(answers: settings.answers, call: call)
+        let transcript = detector.snapshot
+        let earlier = answers
+        let generation = startGeneration(tier: tier, isDraft: false) { _ in
+            builder.answerRequest(tier: tier, transcript: transcript, now: hotkey, earlierAnswers: earlier)
+        }
+        show(generation, hotkey: hotkey, speech: speech)
     }
 
-    public func cancelAnswer() async {
-        finishVisible(error: Self.cancelledMessage)
+    /// Asks for an answer about what is on the screen, with a picture of it taken now. A
+    /// plan starts a new task, and once it is written the solution follows on its own. The
+    /// solution is written in the background: it neither takes the place of the answer
+    /// on the card nor stops when another answer is asked for.
+    public func requestScreenAnswer(_ ask: ScreenAsk, pressedAt: ContinuousClock.Instant = .now) async {
+        guard let hotkey = answerTime(pressedAt) else {
+            return
+        }
+        startScreenAnswer(ask, at: hotkey, picture: nil)
     }
 
-    /// One model call: a visible answer, or a draft made ahead that may become one.
+    /// Keeps a picture of the screen as it is now for the next plan, for a task that
+    /// runs over more than one screen: a longer page, its data, a second file. Nothing is
+    /// sent until the plan is asked for.
+    public func keepPage() async {
+        guard phase == .running else {
+            return
+        }
+        guard keptPages.count < Self.maximumKeptPages else {
+            emit(.warning("This page was not kept: \(Self.maximumKeptPages) are kept already, the most a plan takes."))
+            return
+        }
+        let plans = plansAsked
+        guard let page = await takePicture(orWarn: "This page was not kept"), phase == .running else {
+            return
+        }
+        // A plan asked for meanwhile pictured this same screen itself.
+        if plans == plansAsked {
+            setKeptPages(keptPages + [page])
+        }
+    }
+
+    /// Drops the pages kept for the next plan.
+    public func forgetKeptPages() async {
+        setKeptPages([])
+    }
+
+    private func setKeptPages(_ pages: [PromptImage]) {
+        guard pages != keptPages else {
+            return
+        }
+        keptPages = pages
+        emit(.pagesKept(pages.count))
+    }
+
+    /// Stops an answer still being written: the one with this ID, or the one on the card.
+    public func cancelAnswer(id: Int? = nil) async {
+        if let id, background?.answerID == id {
+            finishBackground(error: Self.cancelledMessage)
+        } else if id == nil || visible?.answerID == id {
+            finishVisible(error: Self.cancelledMessage)
+        }
+    }
+
+    /// Session time of the press, or nil when no answer can be given now.
+    private func answerTime(_ pressedAt: ContinuousClock.Instant) -> Double? {
+        guard phase == .running else {
+            return nil
+        }
+        guard components.languageModel != nil else {
+            emit(.warning("No language model is configured, so answers are off."))
+            return nil
+        }
+        return sessionTime(pressedAt)
+    }
+
+    /// `picture` is one already taken, as when the solution follows its plan; otherwise
+    /// the screen is pictured now.
+    private func startScreenAnswer(_ ask: ScreenAsk, at hotkey: Double, picture: PromptImage?) {
+        switch ask {
+        case .plan:
+            // A new task: what was planned and solved before no longer applies.
+            plan = nil
+            solution = nil
+            finishBackground(error: Self.cancelledMessage)
+            // A plan stopped here hands its pages back first, so this one takes them.
+            finishVisible(error: Self.cancelledMessage)
+            plansAsked += 1
+            planPages = keptPages
+            setKeptPages([])
+        case .solution:
+            finishBackground(error: Self.cancelledMessage)
+        case .question:
+            finishVisible(error: Self.cancelledMessage)
+        }
+        let builder = PromptBuilder(answers: settings.answers, call: call)
+        let transcript = detector.snapshot
+        let earlier = answers
+        let plan = plan
+        let solution = solution
+        // A question stays quick: what the pages showed reaches it through the plan and solution.
+        let pages = ask == .question ? [] : planPages
+        var generation = startGeneration(tier: ask.tier, isDraft: false, screen: ask, picture: picture) {
+            builder.screenRequest(
+                ScreenRequest(ask: ask, picture: $0, pages: pages, plan: plan, solution: solution),
+                transcript: transcript, now: hotkey, earlierAnswers: earlier)
+        }
+        generation.keptPages = pages.count
+        show(generation, hotkey: hotkey, speech: timeline.answerSpeech(), inBackground: ask == .solution)
+    }
+
+    /// One model call: a visible answer, a draft made ahead that may become one, or the
+    /// solution written in the background.
     private struct Generation {
         let key: Int
         let tier: AnswerTier
         let model: String
         let isDraft: Bool
+        /// What an answer asked with the screen is for.
+        let screen: ScreenAsk?
+        /// The picture that went with it, kept so that a plan's solution works from the same one.
+        var picture: PromptImage?
+        /// How many pages kept for the plan went with it.
+        var keptPages = 0
         /// The transcript revision the request was built from.
         let revision: Int
         var task: Task<Void, Never>?
@@ -438,6 +569,8 @@ public actor CallSession {
         var speech: AnswerSpeech?
         /// When the API accepted the request (its response headers came back).
         var acceptedAt: Double?
+        /// When the picture of the screen was ready to send; nil when none went.
+        var pictureAt: Double?
         var firstTokenAt: Double?
         var doneAt: Double?
         var text = ""
@@ -447,18 +580,41 @@ public actor CallSession {
         var error: String?
     }
 
-    private func startGeneration(_ request: ModelRequest, tier: AnswerTier, isDraft: Bool) -> Generation {
+    /// `request` builds the model request once the picture of the screen, if the answer
+    /// was asked with it, is in hand: `picture` when given, or one taken now.
+    private func startGeneration(
+        tier: AnswerTier, isDraft: Bool, screen: ScreenAsk? = nil, picture: PromptImage? = nil,
+        request: @escaping @Sendable (PromptImage?) -> ModelRequest
+    ) -> Generation {
         let key = nextGenerationKey
         nextGenerationKey += 1
-        promptSentAt[tier] = .now
+        let modelSettings = screen.map(settings.answers.settings(for:)) ?? settings.answers.settings(for: tier)
+        // A plan or a solution has settings of its own, so it does not refresh the tier's cached prompt.
+        if screen == nil || screen == .question {
+            promptSentAt[tier] = .now
+        }
         var generation = Generation(
-            key: key, tier: tier, model: request.settings.model, isDraft: isDraft, revision: detector.revision)
+            key: key, tier: tier, model: modelSettings.model, isDraft: isDraft, screen: screen,
+            revision: detector.revision)
         guard let model = components.languageModel else {
             return generation
         }
         generation.task = Task {
+            var picture = picture
+            if screen != nil {
+                if picture == nil {
+                    picture = await takePicture(orWarn: "This answer went without a picture of your screen")
+                }
+                if let picture {
+                    let now = sessionTime(.now)
+                    update(key) {
+                        $0.picture = picture
+                        $0.pictureAt = now
+                    }
+                }
+            }
             do {
-                for try await event in model.stream(request) {
+                for try await event in model.stream(request(picture)) {
                     modelEvent(event, key: key)
                 }
                 generationEnded(key, error: nil)
@@ -469,15 +625,51 @@ public actor CallSession {
         return generation
     }
 
-    private func show(_ generation: Generation, hotkey: Double, speech: AnswerSpeech?) {
+    /// The screen as it is now. When there is no camera, or the picture fails or takes too
+    /// long, there is none, and a warning opening with `consequence` says why.
+    private func takePicture(orWarn consequence: String) async -> PromptImage? {
+        guard let camera = components.screen else {
+            emit(.warning("\(consequence): there is no screen to see here."))
+            return nil
+        }
+        let slot = PictureSlot()
+        let inTime = await finishes(within: Self.pictureTimeout) {
+            do {
+                await slot.set(.success(try await camera.picture()))
+            } catch {
+                await slot.set(.failure(error))
+            }
+        }
+        let problem: String
+        switch await slot.result {
+        case .success(let picture) where inTime:
+            return picture
+        case .failure(let error):
+            problem = String(describing: error)
+        default:
+            problem = "it took too long."
+        }
+        if !Task.isCancelled {
+            emit(.warning("\(consequence): \(problem)"))
+        }
+        return nil
+    }
+
+    /// Gives a generation its answer and tells the UI. One shown in the background keeps
+    /// going whatever is asked for next.
+    private func show(_ generation: Generation, hotkey: Double, speech: AnswerSpeech?, inBackground: Bool = false) {
         var generation = generation
         let id = nextAnswerID
         nextAnswerID += 1
         generation.answerID = id
         generation.hotkeyAt = hotkey
         generation.speech = speech
-        visible = generation
-        emit(.answerStarted(id: id, tier: generation.tier, model: generation.model))
+        if inBackground {
+            background = generation
+        } else {
+            visible = generation
+        }
+        emit(.answerStarted(id: id, tier: generation.tier, model: generation.model, screen: generation.screen))
         if !generation.text.isEmpty {
             emit(.answerText(id: id, delta: generation.text))
         }
@@ -530,15 +722,20 @@ public actor CallSession {
             $0.error = error.map { String(describing: $0) }
         }
         if let ended, ended.answerID != nil {
-            finishVisible(error: ended.error)
+            if background?.key == key {
+                finishBackground(error: ended.error)
+            } else {
+                finishVisible(error: ended.error)
+            }
         }
     }
 
     private func generation(_ key: Int) -> Generation? {
-        visible?.key == key ? visible : draft?.key == key ? draft : nil
+        [visible, draft, background].compactMap { $0 }.first { $0.key == key }
     }
 
-    /// Changes the visible answer or the draft, whichever has this key.
+    /// Changes the visible answer, the draft or the solution in the background, whichever
+    /// has this key.
     @discardableResult
     private func update(_ key: Int, _ change: (inout Generation) -> Void) -> Generation? {
         if visible?.key == key {
@@ -549,16 +746,37 @@ public actor CallSession {
             change(&draft!)
             return draft
         }
+        if background?.key == key {
+            change(&background!)
+            return background
+        }
         return nil
     }
 
     /// Ends the visible answer: records it, saves it, and tells the UI. With an error
     /// (including a cancellation) it is reported as failed.
     private func finishVisible(error: String?) {
-        guard var generation = visible, let id = generation.answerID else {
+        guard let generation = visible, generation.answerID != nil else {
             return
         }
         visible = nil
+        record(generation, error: error)
+    }
+
+    /// Ends the solution being written in the background, the same way.
+    private func finishBackground(error: String?) {
+        guard let generation = background else {
+            return
+        }
+        background = nil
+        record(generation, error: error)
+    }
+
+    private func record(_ generation: Generation, error: String?) {
+        var generation = generation
+        guard let id = generation.answerID else {
+            return
+        }
         if generation.doneAt == nil {
             cancel(generation)
             generation.doneAt = sessionTime(.now)
@@ -570,7 +788,9 @@ public actor CallSession {
         let record = AnswerRecord(
             id: id, tier: generation.tier, model: generation.model, askedAt: generation.hotkeyAt ?? 0,
             text: kept ? generation.text : "", latency: latency(of: generation), usage: generation.usage,
-            cost: generation.cost, error: generation.error, fromDraft: generation.isDraft)
+            cost: generation.cost, error: generation.error, fromDraft: generation.isDraft,
+            sawScreen: generation.pictureAt == nil ? nil : true, screenAsk: generation.screen,
+            keptPages: generation.keptPages == 0 ? nil : generation.keptPages)
         answers.append(record)
         if let speech = generation.speech, !speech.isComplete(hotkey: record.askedAt) {
             answersAwaitingSpeech.append(
@@ -579,11 +799,33 @@ public actor CallSession {
         save { try $0.append(record) }
         if let error = generation.error {
             emit(.answerFailed(id: id, message: error))
+            if generation.screen == .plan, phase == .running {
+                // No plan was written from its pages, so they wait for the next one.
+                setKeptPages(planPages + keptPages)
+                planPages = []
+            }
         } else {
             emit(.answerFinished(record))
             if generation.stopReason == "max_tokens" {
                 emit(.warning("Answer \(id) was cut short at the \(generation.tier.rawValue) answer's token limit."))
             }
+            keep(record, from: generation)
+        }
+    }
+
+    /// A finished plan or solution stays with the task. The solution follows its plan
+    /// on its own, from the same picture, so the two are about the same thing.
+    private func keep(_ record: AnswerRecord, from generation: Generation) {
+        switch generation.screen {
+        case .plan:
+            plan = record
+            if phase == .running {
+                startScreenAnswer(.solution, at: sessionTime(.now), picture: generation.picture)
+            }
+        case .solution:
+            solution = record
+        case .question, nil:
+            break
         }
     }
 
@@ -597,6 +839,7 @@ public actor CallSession {
             return latency
         }
         let shownAt = shownAt(generation)
+        latency.hotkeyToPicture = generation.pictureAt.map { milliseconds($0 - hotkey) }
         latency.hotkeyToAccepted = generation.acceptedAt.map { milliseconds($0 - hotkey) }
         latency.hotkeyToFirstToken = shownAt.map { milliseconds($0 - hotkey) }
         latency.hotkeyToDone = generation.doneAt.map { milliseconds(max($0, hotkey) - hotkey) }
@@ -630,6 +873,7 @@ public actor CallSession {
     /// measured from it catch up.
     private func speechChanged(_ segment: SpeechTimeline.Segment) {
         visible?.speech?.update(segment)
+        background?.speech?.update(segment)
         for position in answersAwaitingSpeech.indices {
             guard answersAwaitingSpeech[position].speech.update(segment) else {
                 continue
@@ -656,7 +900,7 @@ public actor CallSession {
         let request = PromptBuilder(answers: settings.answers, call: call)
             .answerRequest(
                 tier: .quick, transcript: detector.snapshot, now: sessionTime(.now), earlierAnswers: answers)
-        draft = startGeneration(request, tier: .quick, isDraft: true)
+        draft = startGeneration(tier: .quick, isDraft: true) { _ in request }
     }
 
     /// Stops capture, lets speech-to-text deliver its last finals and saves the session,
@@ -687,6 +931,7 @@ public actor CallSession {
             self.draft = nil
         }
         finishVisible(error: Self.cancelledMessage)
+        finishBackground(error: Self.cancelledMessage)
         for source in startedSources {
             source.stop()
         }
@@ -845,6 +1090,14 @@ func finishes(within timeout: Duration, _ operation: @escaping @Sendable () asyn
             timer.cancel()
             await outcome.resolve(true)
         }
+    }
+}
+
+private actor PictureSlot {
+    private(set) var result: Result<PromptImage, any Error>?
+
+    func set(_ result: Result<PromptImage, any Error>) {
+        self.result = result
     }
 }
 

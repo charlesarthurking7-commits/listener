@@ -105,13 +105,8 @@ private struct DictationPillView: View {
         content
             .padding(.horizontal, 14)
             .frame(height: 34)
-            .background(Capsule().fill(Color(white: 0.067).opacity(0.95)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.11), lineWidth: 1))
-            .overlay(
-                Capsule().strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.08), .clear], startPoint: .top, endPoint: .center),
-                    lineWidth: 1)
-            )
+            .background(Capsule().fill(Theme.sidebar.opacity(0.96)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
             .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
             .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
             .environment(\.colorScheme, .dark)
@@ -166,7 +161,7 @@ private struct DictationPillView: View {
                     controller.undoLearned()
                 }
                 .buttonStyle(.plain)
-                .font(.geist(12, .semibold))
+                .font(.geist(12, .medium))
                 .foregroundStyle(Theme.accentText)
                 .padding(.horizontal, 10)
                 .frame(height: 24)

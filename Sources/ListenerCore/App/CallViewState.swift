@@ -19,7 +19,18 @@ public struct TranscriptRow: Sendable, Equatable, Identifiable {
     public let start: Double?
 }
 
-/// The suggested answer currently on screen.
+/// Where the answer on screen stands among the call's answers, for "2/4" and the arrows
+/// that step through them.
+public struct AnswerPosition: Sendable, Equatable {
+    /// Counted from 1.
+    public var number: Int
+    public var count: Int
+
+    public var hasEarlier: Bool { number > 1 }
+    public var hasLater: Bool { number < count }
+}
+
+/// A suggested answer: the one on screen, or an earlier one of the call kept to go back to.
 public struct AnswerCard: Sendable, Equatable, Identifiable {
     public enum Status: Sendable, Equatable {
         /// Asked, no text yet.
@@ -39,6 +50,8 @@ public struct AnswerCard: Sendable, Equatable, Identifiable {
     /// session's own figure when the answer finishes.
     public var firstTokenMs: Double?
     public var cost: Double?
+    /// What an answer asked with the screen is for.
+    public var screen: ScreenAsk?
 
     public var isActive: Bool { status == .waiting || status == .streaming }
 }
@@ -49,6 +62,8 @@ public enum NoticeAction: Sendable, Equatable {
     case openURL(String, title: String)
     /// A saved call's page in the main window, by its folder.
     case openCall(directory: String)
+    /// An imported recording's page in the main window, by its folder.
+    case openRecording(directory: String)
 
     public var title: String {
         switch self {
@@ -56,6 +71,7 @@ public enum NoticeAction: Sendable, Equatable {
         case .openFile: "Open"
         case .openURL(_, let title): title
         case .openCall: "Open Call"
+        case .openRecording: "Open Recording"
         }
     }
 }
@@ -147,7 +163,17 @@ public struct CallViewState: Sendable, Equatable {
     /// What people are saying right now, after the settled rows. Changes many times a
     /// second while someone speaks.
     public private(set) var liveRows: [TranscriptRow] = []
-    public private(set) var answer: AnswerCard?
+    /// The call's answers that have something to show, oldest first. A new answer replaces
+    /// the one on screen, not the one before it: that stays here to step back to.
+    private var answers: [AnswerCard] = []
+    /// Which of `answers` is on screen; nil when the card is hidden.
+    private var shownAnswerID: Int?
+    /// A solution written behind the card, until it has been looked at.
+    private var waitingSolutionID: Int?
+    /// The plan the call's screen answers go by, from when it is asked for.
+    private var planID: Int?
+    /// How many pages of a task are waiting for the next plan.
+    public private(set) var keptPages = 0
     public private(set) var cost = CostSummary()
     /// Hotkey to first token of the last finished answer, in milliseconds.
     public private(set) var lastLatencyMs: Double?
@@ -165,6 +191,25 @@ public struct CallViewState: Sendable, Equatable {
     public init() {}
 
     public var notices: [Notice] { noticeList.items }
+
+    /// The answer on screen.
+    public var answer: AnswerCard? {
+        shownAnswerID.flatMap { id in answers.first { $0.id == id } }
+    }
+
+    /// The solution being written, or ready, behind the answer on the card. It takes a
+    /// while and is asked for while its plan is being read, so it never takes the card.
+    public var waitingSolution: AnswerCard? {
+        waitingSolutionID.flatMap { id in answers.first { $0.id == id } }
+    }
+
+    public var answerPosition: AnswerPosition? {
+        guard let index = answers.firstIndex(where: { $0.id == shownAnswerID }) else {
+            return nil
+        }
+        return AnswerPosition(number: index + 1, count: answers.count)
+    }
+
     public var isListening: Bool { phase == .listening }
     public var canStart: Bool { phase == .idle || phase == .finished }
     public var canStop: Bool { phase == .listening }
@@ -218,11 +263,45 @@ public struct CallViewState: Sendable, Equatable {
     }
 
     /// Hides the answer card. Returns the answer's ID if it was still streaming, so
-    /// the caller can cancel the request.
+    /// the caller can cancel the request. The answer can still be stepped back to.
     @discardableResult
     public mutating func dismissAnswer() -> Int? {
-        defer { answer = nil }
+        defer { shownAnswerID = nil }
         return answer?.isActive == true ? answer?.id : nil
+    }
+
+    /// Shows the answer before the one on screen, or after it. With the card hidden,
+    /// either brings back the latest. Returns whether the card changed.
+    @discardableResult
+    public mutating func stepAnswer(back: Bool) -> Bool {
+        guard let index = answers.firstIndex(where: { $0.id == shownAnswerID }) else {
+            return showAnswer(answers.last?.id)
+        }
+        let target = index + (back ? -1 : 1)
+        return answers.indices.contains(target) && showAnswer(answers[target].id)
+    }
+
+    /// Puts the solution that was written behind the card onto it.
+    @discardableResult
+    public mutating func showWaitingSolution() -> Bool {
+        showAnswer(waitingSolutionID)
+    }
+
+    /// Puts the call's plan back on the card. False when the call has none.
+    @discardableResult
+    public mutating func showPlan() -> Bool {
+        showAnswer(planID)
+    }
+
+    private mutating func showAnswer(_ id: Int?) -> Bool {
+        guard let id, answers.contains(where: { $0.id == id }) else {
+            return false
+        }
+        shownAnswerID = id
+        if id == waitingSolutionID {
+            waitingSolutionID = nil
+        }
+        return true
     }
 
     public mutating func dismissNotice(id: Int) {
@@ -253,24 +332,32 @@ public struct CallViewState: Sendable, Equatable {
             updateRows(snapshot)
         case .channelActivity(let speaker, let isSpeaking):
             channelActivity(speaker, isSpeaking: isSpeaking)
-        case .answerStarted(let id, let tier, let model):
-            answer = AnswerCard(id: id, tier: tier, model: model, askedAt: now)
+        case .answerStarted(let id, let tier, let model, let screen):
+            var card = AnswerCard(id: id, tier: tier, model: model, askedAt: now)
+            card.screen = screen
+            answers.append(card)
+            if screen == .plan {
+                planID = id
+            }
+            if screen == .solution, answer != nil {
+                waitingSolutionID = id
+            } else {
+                shownAnswerID = id
+            }
         case .answerText(let id, let delta):
-            guard var card = answer, card.id == id else {
-                return
+            updateAnswer(id) { card in
+                card.text += delta
+                card.status = .streaming
+                if card.firstTokenMs == nil, !delta.isEmpty {
+                    card.firstTokenMs = now.timeIntervalSince(card.askedAt) * 1000
+                }
             }
-            card.text += delta
-            card.status = .streaming
-            if card.firstTokenMs == nil, !delta.isEmpty {
-                card.firstTokenMs = now.timeIntervalSince(card.askedAt) * 1000
-            }
-            answer = card
         case .answerFinished(let record):
             finishAnswer(record)
         case .answerFailed(let id, let message):
-            if answer?.id == id {
-                answer?.status = .failed(message)
-            }
+            answerFailed(id, message: message)
+        case .pagesKept(let count):
+            keptPages = count
         case .cost(let summary):
             cost = summary
             outcome?.cost = summary.total
@@ -287,20 +374,48 @@ public struct CallViewState: Sendable, Equatable {
         }
     }
 
+    private mutating func updateAnswer(_ id: Int, _ change: (inout AnswerCard) -> Void) {
+        if let index = answers.firstIndex(where: { $0.id == id }) {
+            change(&answers[index])
+        }
+    }
+
     private mutating func finishAnswer(_ record: AnswerRecord) {
         if let latency = record.latency.hotkeyToFirstToken {
             lastLatencyMs = latency
         }
-        guard var card = answer, card.id == record.id else {
+        updateAnswer(record.id) { card in
+            if !record.text.isEmpty {
+                card.text = record.text
+            }
+            card.firstTokenMs = record.latency.hotkeyToFirstToken ?? card.firstTokenMs
+            card.cost = record.cost
+            card.status = record.error.map(AnswerCard.Status.failed) ?? .finished
+        }
+    }
+
+    /// An answer replaced or dismissed while it was being written keeps the words it
+    /// got to, as an answer to step back to; one with no words yet is forgotten.
+    private mutating func answerFailed(_ id: Int, message: String) {
+        if planID == id {
+            // A plan that was not finished is not one the session kept.
+            planID = nil
+        }
+        guard message == CallSession.cancelledMessage else {
+            updateAnswer(id) { $0.status = .failed(message) }
             return
         }
-        if !record.text.isEmpty {
-            card.text = record.text
+        guard let index = answers.firstIndex(where: { $0.id == id }) else {
+            return
         }
-        card.firstTokenMs = record.latency.hotkeyToFirstToken ?? card.firstTokenMs
-        card.cost = record.cost
-        card.status = record.error.map(AnswerCard.Status.failed) ?? .finished
-        answer = card
+        if answers[index].text.isEmpty {
+            answers.remove(at: index)
+            if waitingSolutionID == id {
+                waitingSolutionID = nil
+            }
+        } else {
+            answers[index].status = .finished
+        }
     }
 
     private mutating func finish(directory: String?, now: Date) {
@@ -310,8 +425,9 @@ public struct CallViewState: Sendable, Equatable {
         liveRows = []
         interimOrder = []
         hearing = nil
+        keptPages = 0
         if answer?.isActive == true {
-            answer = nil
+            shownAnswerID = nil
         }
         guard let directory else {
             addNotice(.error, "The call could not be saved.")

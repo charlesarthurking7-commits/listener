@@ -15,7 +15,7 @@ public enum ListenerApplication {
         }
         let delegate = AppDelegate(environment: environment)
         app.delegate = delegate
-        app.setActivationPolicy(environment.launchSettings.settings.window.showDockIcon ? .regular : .accessory)
+        app.setInDock(environment.launchSettings.settings.window.showDockIcon.isShown(mainWindowOpen: false))
         withExtendedLifetime(delegate) {
             app.run()
         }
@@ -27,6 +27,7 @@ public enum ListenerApplication {
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let environment: AppEnvironment
     private let model: CallModel
+    private let imports: ImportsModel
     private var panel: FloatingPanel?
     private var statusItem: StatusItemController?
     private var hotkeys: HotkeyCenter?
@@ -40,6 +41,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     init(environment: AppEnvironment) {
         self.environment = environment
         model = CallModel(environment: environment)
+        imports = ImportsModel(call: model, environment: environment)
         super.init()
     }
 
@@ -70,6 +72,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 quit: { NSApplication.shared.terminate(nil) }
             )
         )
+        statusItem?.setVisible(settings.window.showMenuBarIcon)
         followWindowState()
         followCallPhase()
 
@@ -133,15 +136,17 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A running call is stopped and saved, and its summary written, before quitting.
     /// Neither ever holds the quit for more than 30 s: a summary cut off then is written
-    /// at the next launch.
+    /// at the next launch. An import is stopped, and the quit waits for its audio to be
+    /// deleted.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard model.hasWorkToFinish else {
+        guard model.hasWorkToFinish || imports.hasWork else {
             return .terminateNow
         }
         if !terminationPending {
             terminationPending = true
-            Log.session.notice("Quitting during a call or its summary: finishing it first")
+            Log.session.notice("Quitting during a call, its summary or an import: finishing first")
             Task {
+                await imports.stopForQuit()
                 await model.finishForQuit()
                 replyToTermination()
             }
@@ -211,26 +216,33 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if mainWindow == nil {
-            let model = MainWindowModel(call: model, dictation: dictation, environment: environment)
+            let model = MainWindowModel(
+                call: model, dictation: dictation, imports: imports, environment: environment)
             model.store.onChange = { [weak self] in self?.apply($0) }
             model.settings.pauseHotkeys = { [weak self] in self?.pauseHotkeys($0) }
             model.calls.showFloatingWindow = { [weak self] in self?.showWindow() }
             mainWindow = MainWindowController(model: model)
         }
-        mainWindow?.show(call == nil ? section : .calls)
+        mainWindow?.show(call == nil ? section : nil)
         if let call {
-            mainWindow?.model.calls.show(call)
+            mainWindow?.model.show(call)
         } else if setup {
             mainWindow?.model.calls.showSetup()
         }
     }
 
     /// Applies what can change without a restart as soon as Settings saves it: the
-    /// hotkeys and the floating window. The rest applies from the next call.
+    /// hotkeys, the floating window, and the Dock and menu bar icons. The rest applies
+    /// from the next call.
     private func apply(_ settings: Settings) {
         let hotkeysChanged = settings.hotkeys != model.settings.hotkeys
+        let dockIconChanged = settings.window.showDockIcon != model.settings.window.showDockIcon
         model.settingsChanged(settings)
         panel?.apply(window: settings.window)
+        statusItem?.setVisible(settings.window.showMenuBarIcon)
+        if dockIconChanged {
+            mainWindow?.dockIconChanged()
+        }
         if hotkeysChanged, let hotkeys {
             let wanted = settings.hotkeys.hotkeys
             model.hotkeysRegistered(wanted, failures: hotkeys.register(wanted))
@@ -292,17 +304,38 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func ask(_ kind: AnswerKind, _ pressedAt: ContinuousClock.Instant) {
+        model.ask(kind, pressedAt: pressedAt)
+        panel?.show()
+    }
+
     /// Asks first and shows the window after, so the request leaves as soon as it can.
     private func handle(_ action: HotkeyAction, pressedAt: ContinuousClock.Instant) {
         switch action {
         case .quickAnswer:
-            model.ask(.quick, pressedAt: pressedAt)
-            panel?.show()
+            ask(.quick, pressedAt)
         case .deepAnswer:
-            model.ask(.deep, pressedAt: pressedAt)
+            ask(.deep, pressedAt)
+        case .plan:
+            ask(.plan, pressedAt)
+        case .newPlan:
+            model.askForNewPlan(pressedAt: pressedAt)
             panel?.show()
+        case .keepPage:
+            // The picture leaves Listener's own windows out, so showing the count is safe.
+            model.keepPage()
+            panel?.show()
+        case .solution:
+            ask(.solution, pressedAt)
+        case .screenAnswer:
+            ask(.screen, pressedAt)
         case .recap:
-            model.ask(.recap, pressedAt: pressedAt)
+            ask(.recap, pressedAt)
+        case .previousAnswer:
+            model.stepAnswer(back: true)
+            panel?.show()
+        case .nextAnswer:
+            model.stepAnswer(back: false)
             panel?.show()
         case .toggleWindow:
             toggleWindow()

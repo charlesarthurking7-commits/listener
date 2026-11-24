@@ -131,4 +131,18 @@ struct RequestEncodingTests {
         #expect(thinkingType(sent) == "disabled")
         #expect(sent["fallbacks"] == nil)
     }
+
+    @Test func aPictureIsSentAsABase64ImageBlockBetweenTheText() throws {
+        let picture = PromptImage(data: Data([0xFF, 0xD8, 0xFF]), mediaType: "image/jpeg")
+        let body = try body(
+            request(
+                model: "claude-sonnet-5-5",
+                user: [PromptBlock("</transcript>"), PromptBlock(image: picture), PromptBlock("Help me.")]))
+        let messages = try #require(body["messages"] as? [[String: Any]])
+        let content = try #require(messages.first?["content"] as? [[String: Any]])
+        #expect(content.map { $0["type"] as? String } == ["text", "image", "text"])
+        let source = try #require(content[1]["source"] as? [String: String])
+        #expect(source == ["type": "base64", "media_type": "image/jpeg", "data": "/9j/"])
+        #expect(content[1]["text"] == nil && content[1]["cache_control"] == nil)
+    }
 }

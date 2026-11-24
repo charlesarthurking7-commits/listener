@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="App/AppIcon.svg" width="112" alt="Listener's icon: an L cut into lines, its last line slid out in indigo">
+  <img src="App/AppIcon.svg" width="112" alt="Listener's icon: a white L on ink with a blue cursor waiting after it">
 </p>
 
 <h1 align="center">Listener</h1>
@@ -24,11 +24,12 @@ Listener sits in your menu bar. Start a call and it transcribes you and everyone
 live, in a slim window that floats over Meet, Teams or Zoom without ever taking the
 keyboard. Press a hotkey and Claude streams an answer to what was just asked. When the
 call ends it writes the notes: what was said, what you agreed, what you have to do, and
-a follow-up email. Between calls, press fn twice in any app and speak.
+a follow-up email. Between calls, press fn twice in any app and speak. Hand it a link to
+a video, or a recording, and it transcribes that too.
 
 ## On a call
 
-<img src="docs/images/floating-window.png" width="380" align="right" alt="The floating window during a call: a red recording chip with the time, a Quick, Deep and Recap switch, and a deep answer with a note for you">
+<img src="docs/images/floating-window.png" width="380" align="right" alt="The floating window during a call: a red recording chip with the time, the switch between the six answers, and a deep answer with a note for you">
 
 - **Both sides, live.** Your microphone is "You" and the Mac's audio is "Them", through
   a Core Audio tap: no virtual audio driver to install.
@@ -37,6 +38,10 @@ a follow-up email. Between calls, press fn twice in any app and speak.
   whole call so far. When nothing has been asked of you, it answers or checks what is
   being discussed, and pressing again brings something new. Notes meant only for you
   are kept apart from the words to say.
+- **Work on your screen.** For a task you have open, such as code to write or a
+  spreadsheet someone is sharing, one hotkey reads a picture of your screen and gives
+  a plan to talk through; the solution follows on its own, written in the background
+  from that plan. Another answers whatever is asked about it, knowing both.
 - **Grounded.** Answers may use general knowledge but never invent the call's facts:
   amounts, account or ticket numbers, dates or names. They say what to check instead.
 - **Call types.** Work call, Meeting or your own, each with its own instructions and
@@ -51,7 +56,11 @@ a follow-up email. Between calls, press fn twice in any app and speak.
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>L</kbd> | Start or stop listening |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd> | Quick answer |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>A</kbd> | Deep answer |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>P</kbd> | Plan for the task on your screen; its solution follows. Again brings the plan back (with <kbd>⇧</kbd>, a new plan) |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>K</kbd> | Keep this page for the plan, when the task runs over several |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> | Answer about what is on your screen (with <kbd>⇧</kbd>, the solution again) |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> | Recap so far |
+| <kbd>⌃</kbd><kbd>⌥</kbd><kbd>[</kbd> and <kbd>]</kbd> | Back and forward through the call's answers |
 | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>H</kbd> | Show or hide the floating window |
 
 ## After the call
@@ -60,6 +69,19 @@ Every call is kept on your Mac with its transcript, the answers you were given a
 summary: a title saying who it was with and what about, decisions, open questions, a
 follow-up email to copy, and action items you tick off, with yours apart from the ones
 you are waiting on. Search finds any word said on any call. Each call shows what it cost.
+
+## Recordings
+
+Paste a link to a video, or drop in an audio or video file, and Listener transcribes it
+in the background while you get on with something else. The speech is recognised on the
+Mac by Parakeet Ultra, the model dictation uses: an hour of talk takes about ten
+seconds. It is saved under **Recordings**, apart from your calls, with a timed
+transcript and Claude's notes on it: what it covers, its main points, and the claims and
+numbers in it. A notification says when a transcript is ready.
+
+Links are fetched with [yt-dlp](https://github.com/yt-dlp/yt-dlp), so YouTube and most
+video sites work; files can be mp4, mov, m4a, mp3 or wav. `listener transcribe` does the
+same from the terminal.
 
 ## Dictation, in any app
 
@@ -90,6 +112,8 @@ flowchart LR
 Each answer gets the recent conversation, the call type's instructions and background,
 a line about you, and what it suggested in the last few minutes. The background is held
 in Claude's prompt cache for the call, so even long documents add no noticeable time.
+An answer from your screen adds the picture after all of that, so it reads the same
+cache.
 Every answer logs its timings from end of speech to first word, and the costs are
 tracked per call.
 [docs/PLAN.md](docs/PLAN.md) explains the architecture and the decisions behind it.
@@ -98,14 +122,23 @@ tracked per call.
 
 - **Nothing is recorded until you press Start**, and while Listener listens a pulsing
   red chip and a filled menu bar icon say so. The window can hide its contents from
-  screen sharing; the recording itself is never hidden from you.
+  screen sharing, and Settings can take Listener out of the Dock and the menu bar. The
+  recording itself is never hidden from you: macOS shows its own orange microphone dot
+  whenever Listener is listening.
 - **Calls stay on your Mac**, under `~/Library/Application Support/Listener/sessions`,
   for 30 days. Audio is not kept unless you turn it on.
 - **Speech is recognised on the Mac** by default (macOS 26 and later); Google
   Speech-to-Text in the EU is the alternative. What was said goes to Anthropic for
   answers and summaries, and the API key lives in the Keychain.
+- **Your screen is pictured only when you ask**, once, for an answer asked with the
+  screen. The picture leaves out Listener's own windows, goes to Anthropic with that one
+  request and is not kept on the Mac.
 - **Dictation keeps no audio and nothing you dictate**: only the spellings it learned,
-  and daily word counts with the apps they went into.
+  and daily counts: words, the apps they went into and what tidying cost.
+- **A link's audio is deleted as soon as it is transcribed**, with any copy made of a
+  recording's audio on the way, whether the import worked, failed or was cancelled. A
+  file of yours is only read. The transcript and its summary are what is kept, for as
+  long as calls are; the words go to Anthropic for the summary.
 
 Laws on recording calls differ between countries and states, and many need everyone's
 consent. Tell the people on the call when Listener is listening.
@@ -120,6 +153,8 @@ consent. Tell the people on the call when Listener is listening.
   dictation's clean-up.
 - For Google speech-to-text only: a GCP project with the Speech-to-Text API enabled and
   `gcloud auth application-default login`.
+- For transcribing links only: [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+  (`brew install yt-dlp`).
 
 ## Quick start
 
@@ -145,7 +180,8 @@ listener replay Fixtures/delayed-executions/me.wav Fixtures/delayed-executions/t
 ```
 
 [docs/USAGE.md](docs/USAGE.md) covers everything else: both windows, hotkeys, call types,
-dictation, the terminal, replay, settings, API keys, where files go and troubleshooting.
+recordings, dictation, the terminal, replay, settings, API keys, where files go and
+troubleshooting.
 
 ## macOS permissions
 
@@ -188,12 +224,14 @@ optimised app crashes in `Task.sleep` (see the comment in the script).
 ```
 Sources/ListenerCore   platform independent: audio framing, VAD, turn detection,
                        the call session, prompts, call types, web pages, cost, settings,
-                       storage, dictation's clean-up and dictionary, replay, fakes
+                       storage, dictation's clean-up and dictionary, importing
+                       recordings, replay, fakes
 Sources/GoogleSpeech   Speech-to-Text v2 streaming over gRPC, Google credentials
 Sources/ClaudeAPI      Anthropic Messages API client with streaming
 Sources/ListenerMac    capture (Core Audio tap, AVAudioEngine, ScreenCaptureKit), on-device
-                       speech, reading PDF and Word files, hotkeys, Keychain, dictation,
-                       the main window, the floating window and the menu bar item
+                       speech, reading PDF and Word files, fetching and transcribing
+                       recordings, hotkeys, Keychain, dictation, the main window, the
+                       floating window and the menu bar item
 Sources/ListenerApp    the `listener` executable: the app and its subcommands
 Tests/                 swift-testing suites, including end-to-end runs on the fixtures
 Fixtures/              three invented broker calls (two channels plus script) for replay;

@@ -10,8 +10,9 @@ struct InsightsView: View {
         VStack(spacing: 0) {
             PageHeader(title: "Insights", subtitle: "How you use Listener, counted on this Mac")
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    SectionLabel("Dictation")
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeading("Dictation")
+                        .padding(.bottom, -4)
                     if model.stats.total.dictations == 0 {
                         Text(
                             "Press fn twice in any app and speak. How much you dictate, how fast, into which apps and on which days shows here after your first dictation."
@@ -26,18 +27,19 @@ struct InsightsView: View {
                         .card()
                     } else {
                         DictationCards(stats: model.stats)
-                        HStack(alignment: .top, spacing: 14) {
+                        HStack(alignment: .top, spacing: 12) {
                             AppsCard(model: model)
                             StreakCard(stats: model.stats)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
-                    SectionLabel("Calls, last \(InsightsModel.callDays) days")
-                        .padding(.top, 14)
+                    SectionHeading("Calls, last \(InsightsModel.callDays) days")
+                        .padding(.top, 16)
+                        .padding(.bottom, -4)
                     CallsCard(totals: model.recentCalls)
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 22)
+                .padding(.horizontal, Theme.pageInset)
+                .padding(.vertical, 24)
             }
         }
     }
@@ -49,7 +51,7 @@ private struct DictationCards: View {
     var body: some View {
         let total = stats.total
         let typing = Double(total.words) / DictationStats.typingWPM * 60
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             InsightCard(title: "Words dictated") {
                 BigNumber(text: total.words.formatted())
             } detail: {
@@ -92,7 +94,7 @@ private struct InsightCard<Value: View, Detail: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(title)
+            CardTitle(title)
             value
                 .padding(.top, 10)
             Spacer(minLength: 14)
@@ -109,6 +111,22 @@ private struct InsightCard<Value: View, Detail: View>: View {
     }
 }
 
+/// What a card counts, over its figure.
+private struct CardTitle: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.geist(12.5))
+            .foregroundStyle(Theme.secondaryText)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 private struct BigNumber: View {
     let text: String
     var unit: String?
@@ -116,8 +134,8 @@ private struct BigNumber: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(text)
-                .font(.geistMono(28, .medium))
-                .tracking(-0.8)
+                .font(.geistMono(26))
+                .tracking(-1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             if let unit {
@@ -172,11 +190,11 @@ private struct Meter: View {
     var tint = Theme.accent
 
     var body: some View {
-        Capsule()
+        RoundedRectangle(cornerRadius: 1.5)
             .fill(Theme.selection)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
-                    Capsule()
+                    RoundedRectangle(cornerRadius: 1.5)
                         .fill(tint)
                         .frame(width: max(4, proxy.size.width * min(max(fraction, 0), 1)))
                 }
@@ -194,7 +212,7 @@ private struct AppsCard: View {
         let counted = apps.reduce(otherWords) { $0 + $1.words }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                SectionLabel("Where you dictate")
+                CardTitle("Where you dictate")
                 Spacer()
                 if counted > 0 {
                     let count = apps.count + others
@@ -286,7 +304,7 @@ private struct StreakCard: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    SectionLabel("Streak")
+                    CardTitle("Streak")
                     Spacer()
                     Text("Longest \(streak.longest) \(streak.longest == 1 ? "day" : "days")")
                         .font(.geist(11.5))
@@ -411,7 +429,7 @@ private struct ActivityGrid: View {
     }
 
     private func draw(_ layout: Layout, calendar: Calendar, in context: inout GraphicsContext) {
-        let radius = min(3, layout.cell * 0.25)
+        let radius = min(2.5, layout.cell * 0.2)
         for row in 0..<7 {
             // Monday, Wednesday and Friday, wherever the week starts.
             let weekday = (calendar.firstWeekday - 1 + row) % 7 + 1
@@ -517,7 +535,7 @@ private struct Stat: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .font(.geistMono(20, .medium))
+                .font(.geistMono(17))
                 .tracking(-0.4)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

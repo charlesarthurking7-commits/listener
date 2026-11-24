@@ -9,6 +9,7 @@ enum CaptureError: Error, CustomStringConvertible {
     case alreadyRunning
     case unsupportedFormat(String)
     case conversionFailed
+    case screenPicture(String)
     case coreAudio(operation: String, status: Int32)
 
     var description: String {
@@ -30,6 +31,8 @@ enum CaptureError: Error, CustomStringConvertible {
             "Cannot convert audio format \(format) to 16 kHz mono."
         case .conversionFailed:
             "Audio conversion failed."
+        case .screenPicture(let reason):
+            "The picture of the screen could not be taken: \(reason)"
         case .coreAudio(let operation, let status):
             "\(operation) failed with OSStatus \(status) (\(fourCharacterCode(status)))."
         }

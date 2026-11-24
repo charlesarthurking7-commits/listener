@@ -33,16 +33,20 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         update(listening: false, hiddenFromSharing: false)
     }
 
-    /// Monochrome like the menu bar's other icons, and filled while listening, so a call
-    /// in progress shows without colour; macOS's orange dot shows the microphone is on. A
-    /// small dot beside it says the window is hidden from screen sharing.
+    /// Off, the icon leaves the menu bar and its menu goes with it.
+    func setVisible(_ visible: Bool) {
+        statusItem.isVisible = visible
+    }
+
+    /// Listener's mark, monochrome like the menu bar's other icons, and filled while
+    /// listening, so a call in progress shows without colour; macOS's orange dot shows the
+    /// microphone is on. A small dot beside it says the window is hidden from screen
+    /// sharing.
     func update(listening: Bool, hiddenFromSharing: Bool) {
-        guard let button = statusItem.button,
-            let glyph = NSImage(
-                systemSymbolName: listening ? "waveform.circle.fill" : "waveform", accessibilityDescription: nil)
-        else {
+        guard let button = statusItem.button else {
             return
         }
+        let glyph = Self.mark(filled: listening)
         let image = hiddenFromSharing ? Self.withDot(glyph) : glyph
         image.isTemplate = true
         let state = [listening ? "listening" : "not listening", hiddenFromSharing ? "hidden from screen sharing" : nil]
@@ -50,6 +54,29 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         image.accessibilityDescription = "Listener, \(state)"
         button.image = image
         button.toolTip = "Listener: \(state)"
+    }
+
+    /// The app icon's L and cursor, on whole points so it is sharp on any display: alone,
+    /// or cut out of a filled tile.
+    private static func mark(filled: Bool) -> NSImage {
+        let stroke: CGFloat = 2
+        let (height, foot, gap, cursor): (CGFloat, CGFloat, CGFloat, CGFloat) = filled ? (8, 4, 1, 3) : (12, 6, 2, 5)
+        let width = foot + gap + cursor
+        return NSImage(size: NSSize(width: filled ? 16 : width + 2, height: 16), flipped: false) { rect in
+            let left = (rect.width - width) / 2
+            let bottom = (rect.height - height) / 2
+            if filled {
+                NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+            }
+            for bar in [
+                NSRect(x: left, y: bottom, width: stroke, height: height),
+                NSRect(x: left, y: bottom, width: foot, height: stroke),
+                NSRect(x: left + foot + gap, y: bottom, width: cursor, height: stroke),
+            ] {
+                bar.fill(using: filled ? .destinationOut : .sourceOver)
+            }
+            return true
+        }
     }
 
     /// The glyph with a small dot at its bottom right.
@@ -82,11 +109,24 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             Entry(toggle.title, toggle.symbol, .toggleListening, enabled: state.canStart || state.canStop) {
                 $0.model.toggleListening()
             },
-            Entry("Quick Answer", AnswerTier.quick.symbol, .quickAnswer, enabled: state.canAsk) {
+            Entry("Quick Answer", AnswerKind.quick.symbol, .quickAnswer, enabled: state.canAsk) {
                 $0.model.ask(.quick)
             },
-            Entry("Deep Answer", AnswerTier.deep.symbol, .deepAnswer, enabled: state.canAsk) { $0.model.ask(.deep) },
-            Entry("Recap So Far", AnswerTier.recap.symbol, .recap, enabled: state.canAsk) { $0.model.ask(.recap) },
+            Entry("Deep Answer", AnswerKind.deep.symbol, .deepAnswer, enabled: state.canAsk) { $0.model.ask(.deep) },
+            Entry("Recap So Far", AnswerKind.recap.symbol, .recap, enabled: state.canAsk) { $0.model.ask(.recap) },
+            Entry("Plan for My Screen", AnswerKind.plan.symbol, .plan, enabled: state.canAsk) { $0.model.ask(.plan) },
+            Entry("New Plan for My Screen", AnswerKind.plan.symbol, .newPlan, enabled: state.canAsk) {
+                $0.model.askForNewPlan()
+            },
+            Entry("Keep This Page for the Plan", Theme.keptPagesSymbol, .keepPage, enabled: state.canAsk) {
+                $0.model.keepPage()
+            },
+            Entry("Solution for My Screen", AnswerKind.solution.symbol, .solution, enabled: state.canAsk) {
+                $0.model.ask(.solution)
+            },
+            Entry("Screen Answer", AnswerKind.screen.symbol, .screenAnswer, enabled: state.canAsk) {
+                $0.model.ask(.screen)
+            },
         ]
         let tabStop = shortcutTabStop(for: entries)
         for entry in entries {

@@ -10,9 +10,11 @@ public struct SavedCall: Sendable, Equatable, Identifiable {
     public var cost: CostSummary?
     /// The call type picked before Start, if any.
     public var callType: String?
-    /// The summary's title. Nil before there is a summary, and for older summaries,
-    /// which were titled by their date.
+    /// The summary's title, or an imported recording's own. Nil for a call before it
+    /// has a summary, and for older summaries, which were titled by their date.
     public var title: String?
+    /// Where an imported recording came from. Nil for a call.
+    public var recording: SessionRecord.Recording?
     public var hasSummary: Bool
     /// A summary was asked for and has not been written: it is being written now, or
     /// the next launch tries again.
@@ -22,6 +24,9 @@ public struct SavedCall: Sendable, Equatable, Identifiable {
     public var answerCount: Int
 
     public var id: URL { directory }
+
+    /// Nothing was said, asked or written, as when Start was pressed by mistake.
+    public var isEmpty: Bool { turnCount == 0 && answerCount == 0 && !hasSummary }
 }
 
 /// One call in full, for its page in the main window.
@@ -86,14 +91,6 @@ public enum CallLibrary {
         return CallSummary(markdown: updated)
     }
 
-    /// What the calls started in `now`'s calendar month cost.
-    public static func costThisMonth(of calls: [SavedCall], now: Date = Date(), calendar: Calendar = .current)
-        -> Double
-    {
-        calls.filter { calendar.isDate($0.startedAt, equalTo: now, toGranularity: .month) }
-            .reduce(0) { $0 + ($1.cost?.total ?? 0) }
-    }
-
     static func readSummary(in directory: URL) -> String? {
         try? String(contentsOf: directory.appendingPathComponent(SessionStore.summaryFile), encoding: .utf8)
     }
@@ -120,7 +117,8 @@ public enum CallLibrary {
             turnCount: turnCount,
             cost: header?.cost,
             callType: header?.callType,
-            title: summary?.title,
+            title: header?.recording?.title ?? summary?.title,
+            recording: header?.recording,
             hasSummary: summary != nil,
             summaryDue: header?.summaryDue == true,
             myOpenActionItems: summary?.myOpenActionItems ?? 0,
@@ -168,7 +166,9 @@ public struct CallSearchIndex: Sendable {
             let turns = (try? SessionStore.readTurns(in: call.directory)) ?? []
             let foldedTurns = turns.map { Self.folded($0.text) }
             let summary = CallLibrary.readSummary(in: call.directory).map(CallSummary.init)
-            let parts = (summary.map(Self.searchableText) ?? []).map(Self.folded) + foldedTurns
+            // A recording has its title before it has a summary.
+            let named = [call.title].compactMap { $0 } + (summary.map(Self.searchableText) ?? [])
+            let parts = named.map(Self.folded) + foldedTurns
             return Entry(
                 call: call, text: Array(parts.joined(separator: [UInt8(ascii: "\n")])), turns: turns,
                 foldedTurns: foldedTurns)

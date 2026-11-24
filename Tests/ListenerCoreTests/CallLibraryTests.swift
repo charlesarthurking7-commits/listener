@@ -161,23 +161,4 @@ final class CallLibraryTests {
         let overlapping = try #require(index.search("kest kestrel").first?.snippet)
         #expect(overlapping.matches.map { String(overlapping.text[$0]) } == ["Kestrel"])
     }
-
-    @Test func costThisMonthCountsOnlyThisMonth() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/London")!
-        func call(_ month: Int, _ day: Int, cost: Double?) -> SavedCall {
-            SavedCall(
-                directory: URL(fileURLWithPath: "/calls/\(month)-\(day)"),
-                startedAt: calendar.date(
-                    from: DateComponents(year: 2026, month: month, day: day, hour: 0, minute: 30))!,
-                duration: 60, turnCount: 1, cost: cost.map { CostSummary(speechCost: $0, modelCost: 0.01) },
-                callType: nil, title: nil, hasSummary: false, summaryDue: false, myOpenActionItems: 0, answerCount: 0)
-        }
-        let calls = [
-            call(11, 1, cost: 4), call(10, 31, cost: 0.5), call(10, 1, cost: 0.25), call(10, 2, cost: nil),
-            call(9, 30, cost: 8),
-        ]
-        let now = calendar.date(from: DateComponents(year: 2026, month: 10, day: 27, hour: 12))!
-        #expect(near(CallLibrary.costThisMonth(of: calls, now: now, calendar: calendar), 0.77))
-    }
 }

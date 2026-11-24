@@ -25,8 +25,9 @@ public struct SessionEventLog: Sendable {
             }
         case .transcript, .answerText:
             break
-        case .answerStarted(let id, let tier, let model):
-            Log.answers.info("Answer \(id) asked: \(tier.rawValue, privacy: .public), \(model, privacy: .public)")
+        case .answerStarted(let id, let tier, let model, let screen):
+            let kind = screen?.rawValue ?? tier.rawValue
+            Log.answers.info("Answer \(id) asked: \(kind, privacy: .public), \(model, privacy: .public)")
         case .answerFinished(let record):
             Self.logAnswer(record)
         case .answerFailed(let id, let message):
@@ -39,6 +40,8 @@ public struct SessionEventLog: Sendable {
             cost = summary
         case .channelActivity:
             break
+        case .pagesKept(let count):
+            Log.answers.info("Pages kept for the next plan: \(count)")
         case .warning(let message):
             Log.session.notice("\(message, privacy: .public)")
         case .summaryStarted:
@@ -69,7 +72,10 @@ public struct SessionEventLog: Sendable {
     private static func logAnswer(_ record: AnswerRecord) {
         let latency = record.latency
         let usage = record.usage ?? TokenUsage()
-        let source = record.fromDraft ? ", drafted ahead" : ""
+        var source = record.fromDraft ? ", drafted ahead" : ""
+        if let picture = latency.hotkeyToPicture {
+            source += ", screen pictured in \(ms(picture))"
+        }
         Log.answers.info(
             """
             Answer \(record.id) finished (\(record.tier.rawValue, privacy: .public), \

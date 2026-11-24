@@ -17,6 +17,10 @@ public final class ClaudeClient: LanguageModelProvider {
         public var maxRetryAfter: Duration
         /// `warmUp()` does nothing when it last ran less than this long ago.
         public var warmUpInterval: Duration
+        /// An urgent request with no response after this long is sent a second time
+        /// alongside the first. Headers normally arrive within a second; on 9 November
+        /// 2026 two answers 20 s apart waited 8 s for theirs.
+        public var hedgeAfter = Duration.milliseconds(2500)
 
         public static let standard = Timing(
             responseTimeout: .seconds(10), retryDelay: .milliseconds(250), maxRetryAfter: .seconds(2),
@@ -182,7 +186,7 @@ public final class ClaudeClient: LanguageModelProvider {
         while true {
             var hasSentText = false
             do {
-                try await attempt(httpRequest) { event in
+                try await attempt(httpRequest, hedged: request.isUrgent) { event in
                     if case .text = event {
                         hasSentText = true
                     }
@@ -200,8 +204,8 @@ public final class ClaudeClient: LanguageModelProvider {
         }
     }
 
-    private func attempt(_ request: HTTPRequest, emit: (ModelEvent) -> Void) async throws {
-        let response = try await send(request)
+    private func attempt(_ request: HTTPRequest, hedged: Bool, emit: (ModelEvent) -> Void) async throws {
+        let response = try await send(request, hedged: hedged)
         guard response.statusCode == 200 else {
             throw await apiError(from: response)
         }
@@ -225,25 +229,47 @@ public final class ClaudeClient: LanguageModelProvider {
         try parser.finish()
     }
 
+    private enum SendOutcome {
+        case response(HTTPStreamingResponse)
+        case timedOut
+        case secondAttemptFailed
+    }
+
     /// Sends the request, giving up if the headers take longer than `responseTimeout`.
-    private func send(_ request: HTTPRequest) async throws -> HTTPStreamingResponse {
+    /// A hedged request with no response after `hedgeAfter` is sent again alongside the
+    /// first, and the first response wins: the other request is cancelled. The second
+    /// attempt can only help, so its failure leaves the first to decide.
+    private func send(_ request: HTTPRequest, hedged: Bool = false) async throws -> HTTPStreamingResponse {
         let transport = transport
         let timeout = timing.responseTimeout
+        let hedgeAfter = timing.hedgeAfter
         do {
-            return try await withThrowingTaskGroup(of: HTTPStreamingResponse?.self) { group in
+            return try await withThrowingTaskGroup(of: SendOutcome.self) { group in
+                defer { group.cancelAll() }
                 group.addTask {
-                    try await transport.send(request)
+                    .response(try await transport.send(request))
                 }
                 group.addTask {
                     try await Task.sleep(for: timeout)
-                    return nil
+                    return .timedOut
                 }
-                let first = try await group.next()
-                group.cancelAll()
-                guard let response = first ?? nil else {
-                    throw ClaudeError.network("timed out waiting for a response")
+                if hedged {
+                    group.addTask {
+                        try await Task.sleep(for: hedgeAfter)
+                        guard let response = try? await transport.send(request) else {
+                            return .secondAttemptFailed
+                        }
+                        return .response(response)
+                    }
                 }
-                return response
+                waiting: for try await outcome in group {
+                    switch outcome {
+                    case .response(let response): return response
+                    case .timedOut: break waiting
+                    case .secondAttemptFailed: continue
+                    }
+                }
+                throw ClaudeError.network("timed out waiting for a response")
             }
         } catch let error as ClaudeError {
             throw error

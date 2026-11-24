@@ -11,6 +11,8 @@ public struct DictationStats: Sendable, Equatable, Codable {
         /// Words by the app they went into, keyed by its bundle ID (or its name, for the
         /// rare app without one).
         public var apps: [String: Int] = [:]
+        /// Dollars Claude's tidying cost. Nothing for days from before it was counted.
+        public var cost = 0.0
 
         public init() {}
 
@@ -21,6 +23,7 @@ public struct DictationStats: Sendable, Equatable, Codable {
             words = try container.decode(Int.self, forKey: .words)
             seconds = try container.decode(Double.self, forKey: .seconds)
             apps = try container.decodeIfPresent([String: Int].self, forKey: .apps) ?? [:]
+            cost = try container.decodeIfPresent(Double.self, forKey: .cost) ?? 0
         }
 
         /// Words per minute of speaking, once there is enough speaking for it to mean much.
@@ -41,6 +44,7 @@ public struct DictationStats: Sendable, Equatable, Codable {
             sum.dictations += rhs.dictations
             sum.words += rhs.words
             sum.seconds += rhs.seconds
+            sum.cost += rhs.cost
             sum.apps.merge(rhs.apps, uniquingKeysWith: +)
             return sum
         }
@@ -68,9 +72,10 @@ public struct DictationStats: Sendable, Equatable, Codable {
         appNames = try container.decodeIfPresent([String: String].self, forKey: .appNames) ?? [:]
     }
 
+    /// `cost` is what tidying this dictation cost, in dollars.
     public mutating func record(
-        words: Int, seconds: Double, appID: String? = nil, appName: String? = nil, at date: Date,
-        calendar: Calendar = .current
+        words: Int, seconds: Double, appID: String? = nil, appName: String? = nil, cost: Double = 0,
+        at date: Date, calendar: Calendar = .current
     ) {
         guard words > 0 else {
             return
@@ -79,6 +84,7 @@ public struct DictationStats: Sendable, Equatable, Codable {
         days[key, default: Totals()].dictations += 1
         days[key, default: Totals()].words += words
         days[key, default: Totals()].seconds += max(seconds, 0)
+        days[key, default: Totals()].cost += max(cost, 0)
         if let app = appID ?? appName {
             days[key, default: Totals()].apps[app, default: 0] += words
             appNames[app] = appName ?? app
@@ -91,6 +97,18 @@ public struct DictationStats: Sendable, Equatable, Codable {
 
     public func totals(on date: Date, calendar: Calendar = .current) -> Totals? {
         days[Self.key(for: date, calendar: calendar)]
+    }
+
+    /// In `now`'s calendar month.
+    public func thisMonth(now: Date = Date(), calendar: Calendar = .current) -> Totals {
+        let month = Self.key(for: now, calendar: calendar).prefix(7)
+        return days.filter { $0.key.hasPrefix(month) }.values.reduce(Totals(), +)
+    }
+
+    /// The first day a dictation's cost was counted. Dictations before it were paid for
+    /// too, but nothing recorded what they cost.
+    public func firstCostedDay(calendar: Calendar = .current) -> Date? {
+        days.filter { $0.value.cost > 0 }.keys.min().flatMap { Self.date(fromKey: $0, calendar: calendar) }
     }
 
     /// Since the start of `now`'s week, which starts on the calendar's first weekday.

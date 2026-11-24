@@ -68,6 +68,17 @@ public struct CallTypeLibrary: Sendable {
             }
     }
 
+    /// How many of a call type's background files hold something. A brief or stories file
+    /// that is still only its note to the user is not one: nothing of it goes to Claude.
+    public func documentCount(of name: String) -> Int {
+        documentFiles(of: name).count { url in
+            guard Self.ownNotesTitles[url.lastPathComponent] != nil else {
+                return true
+            }
+            return (try? Self.readPlainText(url)).map { !Self.withoutComments($0).isEmpty } ?? false
+        }
+    }
+
     /// Reads a call type for a call. `readText` turns a file into plain text; the app's
     /// also reads PDF and Word documents.
     public func load(_ name: String, readText: (URL) throws -> String = Self.readPlainText) -> LoadedCallType {

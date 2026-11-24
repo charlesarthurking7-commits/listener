@@ -5,9 +5,20 @@ import Observation
 /// The Calls section: every saved call, a search across what was said, and the call on
 /// screen. Files are read off the main thread, and the sessions folder is watched so a
 /// call that has just ended, or its summary, shows up on its own.
+///
+/// The Recordings section is the same thing over the recordings folder: an imported
+/// recording is saved the way a call is.
 @MainActor
 @Observable
 final class CallsModel {
+    /// What the list holds.
+    enum Kind {
+        /// Calls Listener listened to.
+        case calls
+        /// Videos and files it was given to transcribe.
+        case recordings
+    }
+
     enum Tab: Hashable {
         case summary
         case transcript
@@ -57,13 +68,18 @@ final class CallsModel {
     private(set) var showsSetup = false
     private(set) var groups: [Group] = []
 
+    let kind: Kind
     let call: CallModel
+    /// Recordings being transcribed, shown above the list of recordings.
+    let imports: ImportsModel
     private let environment: AppEnvironment
     @ObservationIgnored private var index: CallSearchIndex?
     @ObservationIgnored private var hits: [CallSearchIndex.Hit]?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var listTask: Task<Void, Never>?
     @ObservationIgnored private let rootWatcher = FolderWatcher()
+    /// The window is open, so the folder is being watched.
+    @ObservationIgnored private var isWatching = false
     @ObservationIgnored private let callWatcher = FolderWatcher()
     @ObservationIgnored private var pendingReload: Task<Void, Never>?
     /// Brings the floating window forward, for the live call's page.
@@ -72,17 +88,25 @@ final class CallsModel {
     /// A call to open once the list has been read, by its folder's path.
     @ObservationIgnored private var pendingSelection: String?
 
-    init(call: CallModel, environment: AppEnvironment) {
+    init(_ kind: Kind, call: CallModel, imports: ImportsModel, environment: AppEnvironment) {
+        self.kind = kind
         self.call = call
+        self.imports = imports
         self.environment = environment
         followCalls()
     }
 
-    var root: URL { SessionStore.root(for: call.settings.storage, paths: environment.paths) }
+    var root: URL {
+        switch kind {
+        case .calls: SessionStore.root(for: call.settings.storage, paths: environment.paths)
+        case .recordings: SessionStore.recordingsRoot(for: call.settings.storage, paths: environment.paths)
+        }
+    }
 
     /// The call being listened to now: the newest, while a call runs and it hasn't ended.
+    /// It reads the call's observed phase, so the page redraws as a call starts and ends.
     var liveCallID: URL? {
-        guard call.isCallRunning, let newest = calls.first, newest.duration == nil else {
+        guard kind == .calls, call.isInCall, let newest = calls.first, newest.duration == nil else {
             return nil
         }
         return newest.id
@@ -92,13 +116,7 @@ final class CallsModel {
     /// pressed by mistake. They stay on disk until the retention period deletes them.
     var listedCalls: [SavedCall] {
         let live = liveCallID
-        return calls.filter { $0.turnCount > 0 || $0.answerCount > 0 || $0.hasSummary || $0.id == live }
-    }
-
-    var monthCost: Double { CallLibrary.costThisMonth(of: calls) }
-
-    var monthCalls: Int {
-        listedCalls.filter { Calendar.current.isDate($0.startedAt, equalTo: Date(), toGranularity: .month) }.count
+        return calls.filter { !$0.isEmpty || $0.id == live }
     }
 
     /// The call types the saved calls used, most used first, for the filters.
@@ -113,15 +131,21 @@ final class CallsModel {
 
     func refresh() {
         canWriteSummary = environment.makeLanguageModel() != nil
-        rootWatcher.watch(root) { [weak self] in
-            self?.reloadList()
-        }
+        isWatching = true
+        watchRoot()
         reloadList()
     }
 
     func stopWatching() {
+        isWatching = false
         rootWatcher.stop()
         callWatcher.stop()
+    }
+
+    private func watchRoot() {
+        rootWatcher.watch(root) { [weak self] in
+            self?.reloadList()
+        }
     }
 
     /// Opens a call on its summary, such as the one just saved.
@@ -169,9 +193,14 @@ final class CallsModel {
         guard let detail else {
             return
         }
+        // A recording's speakers are not told apart, so its lines go without a name.
+        let isRecording = detail.call.recording != nil
         copy(
-            detail.turns.map { "\($0.speaker.spokenName) \(DisplayFormat.clock($0.start)): \($0.text)" }
-                .joined(separator: "\n"))
+            detail.turns.map { turn in
+                let time = DisplayFormat.clock(turn.start)
+                return isRecording ? "\(time) \(turn.text)" : "\(turn.speaker.spokenName) \(time): \(turn.text)"
+            }
+            .joined(separator: "\n"))
     }
 
     func copyAnswer(_ answer: AnswerRecord) {
@@ -185,8 +214,18 @@ final class CallsModel {
         NSWorkspace.shared.activateFileViewerSelecting([detail.call.directory])
     }
 
-    func openSessionsFolder() {
-        call.openSessionsFolder()
+    /// Opens the folder the list is read from, making it if nothing has been saved yet.
+    func openFolder() {
+        guard kind == .recordings else {
+            call.openSessionsFolder()
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(root)
+        } catch {
+            message = "Could not open \(root.path): \(ErrorText.describe(error))"
+        }
     }
 
     func openSummaryFile() {
@@ -202,8 +241,13 @@ final class CallsModel {
             return
         }
         let alert = NSAlert()
-        alert.messageText = "Move this call to the Bin?"
-        alert.informativeText = "Its transcript, answers and summary go with it. You can put it back from the Bin."
+        if kind == .recordings {
+            alert.messageText = "Move this recording to the Bin?"
+            alert.informativeText = "Its transcript and summary go with it. You can put it back from the Bin."
+        } else {
+            alert.messageText = "Move this call to the Bin?"
+            alert.informativeText = "Its transcript, answers and summary go with it. You can put it back from the Bin."
+        }
         alert.addButton(withTitle: "Move to Bin")
         alert.addButton(withTitle: "Cancel")
         alert.buttons.first?.hasDestructiveAction = true
@@ -213,7 +257,7 @@ final class CallsModel {
         do {
             try FileManager.default.trashItem(at: detail.call.directory, resultingItemURL: nil)
         } catch {
-            message = "Could not move the call to the Bin: \(ErrorText.describe(error))"
+            message = "Could not move it to the Bin: \(ErrorText.describe(error))"
             return
         }
         selection = nil
@@ -251,21 +295,27 @@ final class CallsModel {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    /// Reads the list again when a call ends or its summary is written. Those land in a
-    /// call's own folder, which the root's watcher does not see.
+    /// Reads the list again when a call ends or its summary is written, and when an
+    /// import ends. Those land in a call's own folder, which the root's watcher does not
+    /// see.
     private func followCalls() {
         withObservationTracking {
             _ = call.outcome
             _ = call.phase
             _ = call.dueSummariesFinished
+            _ = imports.revision
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else {
                     return
                 }
                 // The call that has just started, or just been saved, is the one to look at.
-                if self.call.outcome != nil || self.call.phase == .listening {
+                if self.kind == .calls, self.call.outcome != nil || self.call.phase == .listening {
                     self.showsNewest = true
+                }
+                // The first recording makes the folder, which could not be watched before.
+                if self.kind == .recordings, self.isWatching {
+                    self.watchRoot()
                 }
                 self.reloadList()
                 self.followCalls()
@@ -298,10 +348,14 @@ final class CallsModel {
                     selection = call.id
                 }
             }
+            let selected = selection
             if (selection == nil && !showsSetup) || (showsNewest && changed) {
                 showsNewest = false
                 selection = listedCalls.first?.id
-            } else if changed {
+            }
+            // A new selection loads its own page. One that stayed, such as the call that
+            // has just ended, has to be read again.
+            if changed, selection == selected {
                 loadDetail()
             }
             regroup()

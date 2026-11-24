@@ -94,6 +94,11 @@ Two design choices protect the budget:
 - The HTTP/2 connection to the Anthropic API is opened at Start, where the key and every
   model ID are checked, and kept open with a small request every 45 s, so no answer
   pays for a new connection after a quiet stretch.
+- An answer whose request has had no response after 2.5 s is sent a second time
+  alongside the first, and whichever responds first is used. Responses normally start
+  within a second: of 84 answers on real calls, the only two slower than 2.1 s waited
+  8 s each, 20 seconds apart on 9 November 2026. Only answers do this, since a summary
+  has nobody watching for it. The single retry after 10 s of silence stays.
 - With documents, the quick and deep system prompts are written to the prompt cache at
   Start and before they expire. A warm-up carries the tier's own thinking and effort,
   since both are part of the cached prompt. Quick's, on Sonnet with thinking off, is
@@ -185,15 +190,26 @@ real calls (`storage.saveAudio`), not only on the fixtures, which are clean synt
 speech and flatter every engine.
 
 ### 2.8 "Hide from screen sharing": measured, and built
-Apple's documentation calls `NSWindow.SharingType.none` a legacy constant and says not to
-rely on it, and on some macOS 15 releases ScreenCaptureKit was reported to ignore it, so
-this section first advised against it. Measured on macOS 26.3.1 instead: a window marked
-`.none` is left out of ScreenCaptureKit display captures, both screenshots and the live
-stream that Chrome, and so Google Meet, shares screens with, while the same window marked
-`.readOnly` shows. So Listener hides its window from whole-screen shares and screenshots
-while Window > Hide During Screen Sharing is on (off by default). It cannot hide a display
-mirrored to a TV or projector. Because Apple does not promise this behaviour, check it
-again after macOS updates: share the whole screen in Meet and look at its preview.
+Apple's documentation calls `NSWindow.SharingType.none` "a legacy constant that macOS no
+longer uses" and says not to use it to keep content out of captures. Apple staff say there
+is no public API for that (developer forum thread 792152), and reports from macOS 15 and
+26 releases disagree on whether ScreenCaptureKit honours it. So it is measured, not
+assumed. On macOS 26.3.1 with Chrome 157, a window marked `.none` is left out of:
+- ScreenCaptureKit display screenshots and streams, with each kind of display filter and
+  after the filter changes mid-stream;
+- Chrome's whole-screen share, which is what Google Meet uses, including while a
+  picture-in-picture window opens and closes;
+- the `screencapture` tool's pictures and recordings, `CGWindowListCreateImage` and
+  `CGDisplayCreateImage`.
+
+The same window marked `.readOnly` shows in every one. It is not left out of the older
+`CGDisplayStream`: an app that still captures that way shows the window. The Zoom and
+Teams apps contain both the old and the new code and were not measured.
+
+So Listener hides its floating window, not the main one, while Window > Hide During Screen
+Sharing is on (off by default). It cannot hide a display mirrored to a TV or projector.
+Because Apple does not promise this behaviour, check it again after macOS and browser
+updates: share the whole screen in Meet and look at its preview.
 
 ### 2.9 The hardware setup matters more than any code
 - **Clamshell mode**: the built-in mics are off with the lid closed. You need an external
@@ -219,6 +235,131 @@ measured. It is the default: `speech.provider = "auto"` picks it on Macs that su
 and Google elsewhere; `"apple"` or `"google"` pins one. The comparison that matters is on
 recordings of real calls (`storage.saveAudio`).
 
+### 2.12 Screen answers: a plan, its solution, and questions
+Some questions are about what is on the screen, not what was said: a live coding
+round, or a spreadsheet someone is sharing. Section 2.2 avoided Screen Recording for
+audio; here it is the point, so it is optional and only ever used on a key press.
+
+Measured on 10 November 2026 on mock tasks (a pandas task and a hard kata, in a browser
+on a 2560x1440 display), with the real prompt and an interview call type:
+
+- From the call alone, the quick model hedged on "what's going on with the row count at
+  the bottom?", gave a wrong cause for a NaN, and wrote code with a column name that
+  did not exist. With the picture it got all of them right, with the names and numbers
+  from the screen.
+- **Their own hotkeys, not every answer.** A plain answer's request is byte for byte what
+  it was before, so nothing about ordinary calls changes, and the screen is only
+  pictured when the user asks.
+- **Three kinds, each with a key.** A first version had one key and let the model decide
+  whether a plan, code or an answer was wanted. On a work call it followed the
+  conversation and ignored the screen; told to keep to its solution, it wrote the whole
+  solution out again on every follow-up. A plan, the solution and a question are now
+  asked for by name, with rules of their own.
+- **The solution follows its plan.** Asked for separately, the two could disagree, and
+  what the user says would not match what they type. So a finished plan starts its
+  solution, from the same picture and with the plan in the request. On the pandas task
+  the plan took about 10 s and the solution about 20 s more, step for step with the
+  plan.
+- **The solution is written in the background.** On a hard kata it took over a minute,
+  and a new request used to cancel the answer in flight. It now keeps going whatever
+  else is asked, and never takes the card from the plan being read.
+- **The plan and solution stay for the whole call.** Other answers are shown back to the
+  model for five minutes; a question about the solution can come half an hour later.
+- **Pages kept for the plan.** A task is often longer than one screen, with its data in
+  another tab. Measured on 12 November 2026 on a mock task whose README ran over two
+  screens with the data on a third: planned from the data page alone, the plan guessed
+  the task and asked what output was wanted; with the two README pages kept first
+  (Control-Option-K on each), the plan and solution followed the README's rules in four
+  runs of four, and checked a row of the data against a rule from a kept page. Each
+  picture is named in the request ("Kept page 1:", "My screen now:"). On pictures the
+  size of a real screen (1.1 MB), two kept pages moved the start of the response from
+  1.5 s to 4.4 s after the press.
+- **A question goes without the kept pages**, so it stays quick, and learns what they
+  said from the plan and solution. On its own that made it call the README's rules "my
+  assumption" in four follow-ups of four; told that the plan and solution were written
+  from pages no longer on the screen, none of six did. What neither of them mentions,
+  it cannot know.
+- **The plan opens with the task in plain words**: what is given, what is wanted back
+  and the rules that decide the result, in four sentences at most, to say back before
+  the steps. Asked for as "three or four sentences, about 70 words", it came as eight
+  short sentences, one per rule; "four sentences at most, with the rules folded into one
+  or two of them" gave four.
+- **A press on unchanged code can run ahead.** Measured on 13 November 2026 with the pad
+  part-way through a task: silent presses on the same screen went on to the code after
+  the step last given, in both runs, and one reply in a real call said a step "is in"
+  that the file never held. A rule that the next step is counted from the screen held
+  in one run and not in the next, and the same build called code with a planted bug
+  "right so far", which the rules without it caught. It was taken out again.
+- **More effort for the plan and solution** (`answers.deepScreen`, Opus at medium). On
+  the hard kata, one of three solutions at effort low ran correctly on every input and
+  all three at medium, with the first word after 34 to 62 s against 19 to 22 s.
+- **After the cached prompt.** The picture and its rules go in the last, uncached part of
+  the request, so a screen answer reads the same cached system prompt and transcript
+  as any other of its tier. A question's first word comes at about 1 s on a mock screen
+  and 1.5 to 3 s on a real, busier one, where the picture is about 1.2 MB.
+- **The whole display**, scaled to the most the API reads (2576 px on the long side,
+  3.75 megapixels). It read as well as the task's window alone, and needs no choosing.
+- **JPEG at quality 0.95.** At 0.85 the model misread the syntax-coloured code in four
+  answers of six; at 0.95 in none of six, the same as PNG, which is several times larger
+  once a screen has photos or video on it.
+- No draft ahead for these, since a draft would mean picturing the screen unasked. The
+  picture is not saved with the call.
+
+### 2.13 Recordings: a link or a file, transcribed on the Mac
+A video or a recording is not a call: nobody is "Me", nothing is asked live, and it
+should not sit among the calls. So it has a section and a folder of its own, but is
+saved as a session exactly as a call is, which gives it the calls' list, search, page
+and retention for nothing. Measured on 24 November 2026 on an M3 Pro, with an hour-long
+talk from YouTube (59:47):
+
+- **Parakeet on the whole file.** FluidAudio reads the file from disk a stretch at a
+  time and returns each word piece with its time. The hour took 5 s to download, 2 s to
+  get ready and 8 s to transcribe, then 18 s for Claude's notes; loading the model cold
+  adds about 10 s the first time.
+- **One loaded model.** The model is about 600 MB in memory, so imports use the one
+  dictation has loaded. They get a recognizer of their own on it (`AsrManager` is an
+  actor, and a long file would otherwise keep a dictation waiting behind it).
+- **yt-dlp for links**, run directly with a list of arguments, never through a shell,
+  and only for http and https links. It is asked for audio alone, m4a first, which
+  AVFoundation reads without ffmpeg. An app opened from Finder has no Homebrew on its
+  PATH, so `/opt/homebrew/bin` and `/usr/local/bin` are searched, and passed on, because
+  yt-dlp looks there for the JavaScript runtime YouTube needs.
+- **Stereo is mixed down first.** FluidAudio converts with a plain `AVAudioConverter`,
+  which keeps a stereo file's left channel: a tone on the right channel alone came out
+  as silence. Whoever is on the right of an interview would be lost, so anything that
+  is not mono has its audio mixed to a 16 kHz mono WAV by `AVAssetReader`, which does
+  mix (the same tone came through at full level).
+- **Turns from the times.** A new turn starts at a pause of 1.5 s, at a pause of 0.7 s
+  after a sentence, and at a sentence end once a turn has run 20 s, so an hour of
+  unbroken talk reads as paragraphs (161 for the talk). Two things in the timings had
+  to be allowed for: a full stop is often only heard when the next sentence starts, so
+  it says nothing about when its word ended, and a space can arrive as a piece of its
+  own, as before "£".
+- **Audio is deleted.** Each import works in `$TMPDIR/Listener/imports/<id>/`, which is
+  deleted when the import ends, however it ends. A link's download, the mono copy and
+  FluidAudio's own raw copy (230 MB for the hour, written to `$TMPDIR` itself) all go.
+  One import runs at a time on the Mac, the app and the command line included: each
+  holds a lock on a file beside that folder while it has audio on disk. Whoever gets the
+  lock knows anything there is left over from a crash or a force quit, so the sweep at
+  launch and before each import can never delete audio still being read, and a second
+  import waits for the first. A file picked from disk is only read.
+- **Imports wait for calls.** The fixture call was replayed at real speed with five
+  quick answers, three times alone and three with the hour-long import looping beside
+  it. Answers started as soon (medians of 0.43 to 0.72 s alone, 0.48 to 0.73 s beside
+  an import), but the call's own speech recognition fell behind: a question's final
+  text came 0.17 to 0.31 s after the press alone, and 0.26 to 2.3 s beside an import,
+  over 0.6 s for six of fifteen. The words came out the same. So an import under way
+  stops when a call starts, which deletes its audio, and starts again when the call
+  ends. Dictation is left alone: recognising a minute of speech took 0.3 to 0.6 s
+  beside an import against 0.3 s.
+- **A pipe's lines, as they come.** `FileHandle.bytes` holds lines back until its buffer
+  fills: the whole download's progress arrived in one burst when it ended. yt-dlp's
+  output is read with a readability handler instead.
+- **Notes for a recording.** The summarizer is the calls' with another prompt: what the
+  recording is, its main points in order, and the claims and numbers worth checking,
+  each with its time. A call's action items and follow-up email have no place here. The
+  hour cost $0.07 on Sonnet (21k tokens in, 2.5k out).
+
 ## 3. Architecture
 
 ### 3.1 Modules
@@ -237,19 +378,26 @@ ListenerCore  (Foundation only, builds and tests on Linux)
   Metrics/        PriceTable, CostTracker, LatencyStats
   Session/        CallSession (the actor that wires everything), SessionStore,
                   SessionSummarizer, SessionEvent
+  Import/         RecordingImporter (a link or a file to a saved recording),
+                  ImportScratch (the temporary folder and its lock), RecordingTurns,
+                  ImportQueue, VideoDownload (yt-dlp's arguments and output)
   Config/         Settings, SettingsLoader, secrets, paths
   App/            window and terminal state reduced from session events, hotkey parsing,
                   display formatting, the setup checklist logic
   Replay/, Fakes/ ReplaySource, ScriptedSpeechToText, ScriptedLanguageModel
 
 GoogleSpeech  Speech-to-Text v2 streaming over gRPC (generated client), credentials
-ClaudeAPI     Anthropic Messages API client with SSE streaming and retries
+ClaudeAPI     Anthropic Messages API client with SSE streaming, retries and a second
+              attempt for answers slow to start
 
 ListenerMac   (macOS only)
   Capture/        MicrophoneCapture, SystemAudioTap, ScreenCaptureAudio, PCMConverter,
-                  LiveAudioSources, CapturePermissions
+                  LiveAudioSources, CapturePermissions, DisplayCamera (the picture for
+                  a screen answer)
   Speech/         AppleSpeechProvider (SpeechAnalyzer, macOS 26+), ParakeetSpeechProvider
-                  (FluidAudio, for dictation)
+                  (FluidAudio, for dictation and for recordings)
+  Import/         running yt-dlp, a recording's audio as mono (AVFoundation), the
+                  "Transcript ready" notification
   Network/        URLSessionStreamingTransport for ClaudeAPI
   Hotkeys/        RegisterEventHotKey wrapper
   Dictation/      fn event tap, DictationController, pasting, the capsule on screen,
@@ -258,8 +406,8 @@ ListenerMac   (macOS only)
   UI/             floating NSPanel, SwiftUI views, menu bar item, CallModel
 
 ListenerApp   the `listener` executable: the app with no arguments, plus the
-              live, replay, sessions, summarize, read-page, dictate, demo and secrets
-              subcommands
+              live, replay, sessions, summarize, transcribe, read-page, dictate, demo and
+              secrets subcommands
 ```
 
 ### 3.2 Data flow
@@ -318,6 +466,9 @@ system:   role (make Me the best-informed person on the call), the "no invented
 user:     <transcript> window of finalized turns, oldest first     [cache breakpoint]
           current interim text for each channel, marked as in progress
           the last three suggestions from the past five minutes, not to repeat
+          for a screen answer: the task's plan and solution, any pages kept for the
+          plan and the picture of the screen, each named, and the rules for a plan,
+          a solution or a question
           "Help me with what is being asked or discussed." (Deep: "take more care")
 ```
 
@@ -327,6 +478,11 @@ user:     <transcript> window of finalized turns, oldest first     [cache breakp
 record STT seconds per channel and, per model, input, cache-read, cache-write and output
 tokens from each response's `usage`. The UI footer shows the running total; it is saved
 in `session.json`.
+
+The main window's sidebar shows one figure for the month: calls, recordings and
+dictation together, with the parts a click away (`MonthSpending`). A recording's cost is
+its summary, since it is transcribed on the Mac. A dictation's is its tidying, added to
+the day's count in `dictation-stats.json` as it is typed.
 
 Rough cost of a one-hour call with Google speech-to-text:
 
@@ -344,20 +500,26 @@ The LLM side is cheap enough that cost should not steer prompt design; latency s
 
 - Sessions in `~/Library/Application Support/Listener/sessions/<date-time>/`:
   `transcript.jsonl`, `session.json` (settings snapshot, latency, cost), `summary.md`.
+- Imported recordings are sessions too, in `~/Library/Application Support/Listener/
+  recordings/`, with the link or file name they came from in `session.json`. Their audio
+  is never kept: it is deleted as soon as it has been transcribed (section 2.13).
 - Retention: sessions older than `storage.retentionDays` (default 30) are deleted at
-  launch.
+  launch, calls and recordings alike.
 - Raw audio is not saved unless `storage.saveAudio` is on (useful for making replay
   fixtures).
 - Logging through Apple's unified logging (`os.Logger`) with transcript text and secrets
   marked private, so they are redacted from log output. Transcript text only leaves the
   machine to the configured STT and LLM providers.
+- The screen is pictured once for each answer asked with it and never otherwise. The
+  picture leaves out Listener's own windows, goes to the LLM provider with that request
+  and is not written to disk; the saved answer only records that it had one.
 - Dictation keeps no audio and nothing you dictate on disk. Its audio stays on the Mac
   (Parakeet or Apple, both on-device); the words, the app's name, its window title and up
   to 500 characters either side of the cursor go to Claude for tidying. After a paste the
   field is read for a minute, on the Mac only, to learn corrected names into
   `dictionary.txt`; only the learned words are sent, with later dictations. For the
   stats, `dictation-stats.json` keeps per-day counts of dictations, words and seconds,
-  and the words that went into each app, by its bundle ID and name.
+  what tidying cost, and the words that went into each app, by its bundle ID and name.
   The last text typed is kept in memory for **Copy Last Dictation**.
 - Secrets: Anthropic key in the Keychain (`listener secrets set anthropic`) or `.env`
   (gitignored). Google uses Application Default Credentials
@@ -371,6 +533,9 @@ The LLM side is cheap enough that cost should not steer prompt design; latency s
 - Provider clients tested against recorded responses (no network in tests).
 - End-to-end replay test: fixture WAV pair -> real pipeline -> scripted fake STT and fake
   LLM -> assert transcript, turns, answer text, latency records and cost.
+- Imports are tested with fake tools that write audio where the real ones do: the
+  temporary folder is empty after a success, a failure mid-transcription and a cancel,
+  a sweep clears what a killed import left, and the file imported is unchanged.
 - `ListenerCore` tests run on Linux and macOS. Capture code has no unit tests; it is
   checked on real calls.
 
@@ -386,8 +551,3 @@ Agreed after the first week of use, in this order:
 3. **Bookmark hotkey.** Mark a moment mid-call; the summary puts marked moments first.
 4. **Setup from the calendar.** Call type, attendees and agenda from the meeting invite.
 5. **Answers without the hotkey**, opt-in: show the draft when a question is aimed at Me.
-
-Also considered: **vision**, a hotkey that sends what is on screen (say, a customer
-complaint someone is sharing) to Claude with the transcript. ScreenCaptureKit is already
-in the project, Claude reads images, and Listener's own window is left out of captures.
-It needs Screen Recording permission, which macOS re-confirms from time to time.

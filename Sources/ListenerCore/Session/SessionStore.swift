@@ -157,6 +157,20 @@ extension SessionStore {
         return URL(fileURLWithPath: paths.expandingTilde(path), isDirectory: true)
     }
 
+    /// Where imported recordings are saved, each as a session of its own, apart from
+    /// calls: `storage.recordingsDirectory`, or `recordings` in the support directory.
+    public static func recordingsRoot(for storage: StorageSettings, paths: ListenerPaths = .current) -> URL {
+        guard let path = storage.recordingsDirectory, !path.isEmpty else {
+            return paths.supportDirectory.appendingPathComponent("recordings", isDirectory: true)
+        }
+        return URL(fileURLWithPath: paths.expandingTilde(path), isDirectory: true)
+    }
+
+    /// Both folders sessions are saved in: calls first, then recordings.
+    public static func roots(for storage: StorageSettings, paths: ListenerPaths = .current) -> [URL] {
+        [root(for: storage, paths: paths), recordingsRoot(for: storage, paths: paths)]
+    }
+
     /// "2026-10-20 17.40.05" in the local time zone. Dots, not colons, because Finder
     /// shows colons as slashes.
     public static func directoryName(for date: Date, calendar: Calendar = .current) -> String {
@@ -336,5 +350,6 @@ extension SessionStore {
         var answers: [Counted]?
         var summaryDue: Bool?
         var callType: String?
+        var recording: SessionRecord.Recording?
     }
 }

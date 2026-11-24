@@ -24,7 +24,8 @@ enum SessionFactory {
         SessionComponents(
             sources: LiveAudioSources.make(settings: settings.capture, onEvent: callbacks.captureEvent),
             speech: try speech(settings, callbacks: callbacks),
-            languageModel: languageModel(secrets)
+            languageModel: languageModel(secrets),
+            screen: DisplayCamera()
         )
     }
 
@@ -63,6 +64,9 @@ enum SessionFactory {
         ).components
         if demo.scriptedAnswers {
             components.languageModel = DemoAnswers.model
+            components.screen = ScriptedScreenCamera()
+        } else {
+            components.screen = DisplayCamera()
         }
         return components
     }
@@ -93,14 +97,18 @@ enum SessionFactory {
         return ClaudeClient(apiKey: key, transport: transport)
     }
 
-    /// Summaries that earlier calls still owe. The Keychain is only read when there is one.
+    /// Summaries that earlier calls and imported recordings still owe. The Keychain is
+    /// only read when there is one.
     static func finishDueSummaries(_ settings: Settings, secrets: any SecretStore) async -> [URL] {
-        let root = SessionStore.root(for: settings.storage)
-        guard settings.summary.enabled, !SessionSummarizer.due(in: root).isEmpty, let model = languageModel(secrets)
-        else {
+        let roots = SessionStore.roots(for: settings.storage).filter { !SessionSummarizer.due(in: $0).isEmpty }
+        guard settings.summary.enabled, !roots.isEmpty, let model = languageModel(secrets) else {
             return []
         }
-        return await SessionSummarizer.finishDue(in: root, settings: settings, model: model)
+        var written: [URL] = []
+        for root in roots {
+            written += await SessionSummarizer.finishDue(in: root, settings: settings, model: model)
+        }
+        return written
     }
 
     /// A web page as Markdown for a call's background, tidied by the quick model.

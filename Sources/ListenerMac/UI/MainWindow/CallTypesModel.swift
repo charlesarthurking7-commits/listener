@@ -339,7 +339,7 @@ final class CallTypesModel {
     }
 
     private func countFiles() {
-        fileCounts = Dictionary(uniqueKeysWithValues: names.map { ($0, library.documentFiles(of: $0).count) })
+        fileCounts = Dictionary(uniqueKeysWithValues: names.map { ($0, library.documentCount(of: $0)) })
     }
 
     private var folderURL: URL? {
@@ -411,7 +411,7 @@ final class CallTypesModel {
             let loaded = await Task.detached { library.load(name, readText: DocumentText.read) }.value
             if selected == name, read == reads {
                 files = loaded.files
-                fileCounts[name] = loaded.files.count
+                fileCounts[name] = library.documentCount(of: name)
                 isReadingFiles = false
             }
         }

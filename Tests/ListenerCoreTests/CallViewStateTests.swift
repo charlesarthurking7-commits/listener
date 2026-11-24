@@ -70,6 +70,116 @@ struct CallViewStateTests {
         #expect(state.rows.last?.showsSpeaker == false)
     }
 
+    @Test func anAnswerAskedWithTheScreenSaysWhatFor() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .quick, model: "claude-sonnet-5-5"), now: start)
+        #expect(state.answer?.screen == nil)
+        state.apply(.answerStarted(id: 2, tier: .deep, model: "claude-opus-5-5", screen: .plan), now: start)
+        #expect(state.answer?.id == 2 && state.answer?.screen == .plan)
+    }
+
+    @Test func theSolutionIsWrittenBehindTheCardUntilItIsLookedAt() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan), now: start)
+        state.apply(
+            .answerFinished(AnswerRecord(id: 1, tier: .deep, model: "opus", askedAt: 4, text: "1. Join.")), now: start)
+        state.apply(.answerStarted(id: 2, tier: .deep, model: "opus", screen: .solution), now: start)
+        // The plan keeps the card while its solution is written.
+        #expect(state.answer?.id == 1)
+        #expect(state.waitingSolution?.id == 2 && state.waitingSolution?.status == .waiting)
+        #expect(state.answerPosition == AnswerPosition(number: 1, count: 2))
+
+        // A question takes the card as any answer does, and the solution carries on behind it.
+        state.apply(.answerStarted(id: 3, tier: .quick, model: "sonnet", screen: .question), now: start)
+        state.apply(.answerText(id: 2, delta: "df = "), now: start)
+        #expect(state.answer?.id == 3 && state.waitingSolution?.status == .streaming)
+        state.apply(
+            .answerFinished(AnswerRecord(id: 2, tier: .deep, model: "opus", askedAt: 9, text: "df = 1")), now: start)
+        #expect(state.answer?.id == 3 && state.waitingSolution?.status == .finished)
+
+        let shown = state.showWaitingSolution()
+        #expect(shown && state.answer?.id == 2 && state.answer?.text == "df = 1")
+        #expect(state.waitingSolution == nil)
+    }
+
+    @Test func aSolutionAskedForWithNothingOnTheCardTakesIt() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .solution), now: start)
+        #expect(state.answer?.id == 1 && state.waitingSolution == nil)
+    }
+
+    @Test func steppingToTheWaitingSolutionCountsAsLookingAndAStoppedOneIsForgotten() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan), now: start)
+        state.apply(.answerStarted(id: 2, tier: .deep, model: "opus", screen: .solution), now: start)
+        state.stepAnswer(back: false)
+        #expect(state.answer?.id == 2 && state.waitingSolution == nil)
+
+        state.stepAnswer(back: true)
+        state.apply(.answerStarted(id: 3, tier: .deep, model: "opus", screen: .solution), now: start)
+        #expect(state.waitingSolution?.id == 3)
+        state.apply(.answerFailed(id: 3, message: CallSession.cancelledMessage), now: start)
+        #expect(state.waitingSolution == nil && state.answer?.id == 1)
+    }
+
+    @Test func theCallsPlanCanBeBroughtBackToTheCard() {
+        var state = listening()
+        let shownWithoutOne = state.showPlan()
+        #expect(!shownWithoutOne)
+
+        state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan), now: start)
+        // Still being written counts: a second press must not start it again.
+        let shownWhileWritten = state.showPlan()
+        #expect(shownWhileWritten && state.answer?.id == 1)
+        state.apply(
+            .answerFinished(AnswerRecord(id: 1, tier: .deep, model: "opus", askedAt: 4, text: "1. Join.")), now: start)
+        state.apply(.answerStarted(id: 2, tier: .deep, model: "opus", screen: .solution), now: start)
+        state.apply(.answerStarted(id: 3, tier: .quick, model: "sonnet", screen: .question), now: start)
+        #expect(state.answer?.id == 3)
+
+        let shown = state.showPlan()
+        #expect(shown && state.answer?.id == 1 && state.answer?.text == "1. Join.")
+        // Looking at the plan is not looking at the solution.
+        #expect(state.waitingSolution?.id == 2)
+    }
+
+    @Test func aPlanThatWasCutShortOrFailedIsNotTheCallsPlan() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan), now: start)
+        state.apply(.answerText(id: 1, delta: "1. Jo"), now: start)
+        state.apply(.answerFailed(id: 1, message: CallSession.cancelledMessage), now: start)
+        // Its words can still be stepped back to, but the session kept no plan.
+        let shownCutShort = state.showPlan()
+        #expect(state.answer?.id == 1 && !shownCutShort)
+
+        state.apply(.answerStarted(id: 2, tier: .deep, model: "opus", screen: .plan), now: start)
+        state.apply(.answerFailed(id: 2, message: "overloaded"), now: start)
+        let shownFailed = state.showPlan()
+        #expect(!shownFailed)
+
+        // A new plan takes the place of the one before it.
+        state.apply(.answerStarted(id: 3, tier: .deep, model: "opus", screen: .plan), now: start)
+        state.apply(.answerFailed(id: 3, message: CallSession.cancelledMessage), now: start)
+        state.apply(.answerStarted(id: 4, tier: .deep, model: "opus", screen: .plan), now: start)
+        state.apply(.answerStarted(id: 5, tier: .quick, model: "sonnet"), now: start)
+        let shownNewest = state.showPlan()
+        #expect(shownNewest && state.answer?.id == 4)
+    }
+
+    @Test func pagesKeptForThePlanAreCountedUntilItTakesThemOrTheCallEnds() {
+        var state = listening()
+        #expect(state.keptPages == 0)
+        state.apply(.pagesKept(1), now: start)
+        state.apply(.pagesKept(2), now: start)
+        #expect(state.keptPages == 2)
+        state.apply(.pagesKept(0), now: start)
+        #expect(state.keptPages == 0)
+
+        state.apply(.pagesKept(1), now: start)
+        state.apply(.stopped(directory: nil), now: start)
+        #expect(state.keptPages == 0)
+    }
+
     @Test func answerStreamsAndFinishesWithTheSessionsNumbers() {
         var state = listening()
         state.apply(.answerStarted(id: 1, tier: .quick, model: "claude-haiku-5-5"), now: start)
@@ -93,6 +203,80 @@ struct CallViewStateTests {
         #expect(state.lastLatencyMs == 640)
         #expect(state.dismissAnswer() == nil)
         #expect(state.answer == nil)
+    }
+
+    /// Three answers: the first finished, the second replaced part-way, the third finished.
+    private func threeAnswers() -> CallViewState {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .quick, model: "sonnet"), now: start)
+        state.apply(.answerText(id: 1, delta: "The solution."), now: start)
+        state.apply(
+            .answerFinished(AnswerRecord(id: 1, tier: .quick, model: "sonnet", askedAt: 4, text: "The solution.")),
+            now: start)
+        state.apply(.answerStarted(id: 2, tier: .deep, model: "opus"), now: start)
+        state.apply(.answerText(id: 2, delta: "Half an"), now: start)
+        state.apply(.answerFailed(id: 2, message: CallSession.cancelledMessage), now: start)
+        state.apply(.answerStarted(id: 3, tier: .quick, model: "sonnet"), now: start)
+        state.apply(.answerText(id: 3, delta: "A comment."), now: start)
+        state.apply(
+            .answerFinished(AnswerRecord(id: 3, tier: .quick, model: "sonnet", askedAt: 30, text: "A comment.")),
+            now: start)
+        return state
+    }
+
+    @Test func aNewAnswerTakesTheCardAndTheEarlierOnesCanBeSteppedBackTo() {
+        var state = threeAnswers()
+        #expect(state.answer?.id == 3)
+        #expect(state.answerPosition == AnswerPosition(number: 3, count: 3))
+        let movedPastTheLast = state.stepAnswer(back: false)
+        #expect(!movedPastTheLast && state.answer?.id == 3)
+
+        state.stepAnswer(back: true)
+        // Replaced while it was being written: it keeps the words it got to.
+        #expect(state.answer?.id == 2 && state.answer?.text == "Half an" && state.answer?.status == .finished)
+        let moved = state.stepAnswer(back: true)
+        #expect(moved && state.answer?.text == "The solution.")
+        #expect(state.answerPosition == AnswerPosition(number: 1, count: 3))
+        #expect(state.answerPosition?.hasEarlier == false && state.answerPosition?.hasLater == true)
+        state.stepAnswer(back: true)
+        #expect(state.answer?.id == 1)
+        state.stepAnswer(back: false)
+        #expect(state.answer?.id == 2)
+    }
+
+    @Test func aHiddenCardComesBackAtTheLatestAnswer() {
+        var state = threeAnswers()
+        state.stepAnswer(back: true)
+        state.dismissAnswer()
+        #expect(state.answer == nil && state.answerPosition == nil)
+        state.stepAnswer(back: true)
+        #expect(state.answer?.id == 3)
+
+        var empty = listening()
+        let moved = empty.stepAnswer(back: true)
+        #expect(!moved && empty.answer == nil)
+    }
+
+    @Test func anAnswerBeingWrittenCarriesOnWhileAnEarlierOneIsShown() {
+        var state = threeAnswers()
+        state.apply(.answerStarted(id: 4, tier: .quick, model: "sonnet"), now: start)
+        #expect(state.answer?.id == 4)
+        state.stepAnswer(back: true)
+        state.apply(.answerText(id: 4, delta: "Still "), now: start)
+        state.apply(.answerText(id: 4, delta: "arriving."), now: start)
+        #expect(state.answer?.id == 3)
+        state.stepAnswer(back: false)
+        #expect(state.answer?.text == "Still arriving." && state.answer?.status == .streaming)
+    }
+
+    @Test func anAnswerReplacedBeforeItsFirstWordIsForgotten() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .quick, model: "sonnet"), now: start)
+        state.apply(.answerFailed(id: 1, message: CallSession.cancelledMessage), now: start)
+        state.apply(.answerStarted(id: 2, tier: .quick, model: "sonnet"), now: start)
+        #expect(state.answerPosition == AnswerPosition(number: 1, count: 1))
+        state.stepAnswer(back: true)
+        #expect(state.answer?.id == 2)
     }
 
     @Test func eventsForAnOldAnswerAreIgnored() {

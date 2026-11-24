@@ -9,26 +9,30 @@ struct SettingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                PageHeader(title: "Settings", inset: 14)
-                ForEach(SettingsModel.Page.allCases) { page in
-                    NavRow(title: page.title, symbol: page.symbol, isOn: model.page == page) { model.page = page }
+            VStack(alignment: .leading, spacing: 0) {
+                PageHeader(title: "Settings", inset: Theme.paneInset)
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(SettingsModel.Page.allCases) { page in
+                        NavRow(title: page.title, symbol: page.symbol, isOn: model.page == page) { model.page = page }
+                    }
+                    Spacer()
+                    Button(action: model.openSettingsFile) {
+                        Label("Open settings.json", systemImage: "curlybraces")
+                            .labelStyle(CompactLabelStyle(spacing: 8))
+                            .font(.geist(12))
+                            .foregroundStyle(Theme.tertiaryText)
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.store.file.path)
                 }
-                Spacer()
-                Button(action: model.openSettingsFile) {
-                    Label("Open settings.json", systemImage: "curlybraces")
-                        .labelStyle(CompactLabelStyle(spacing: 8))
-                        .font(.geist(12.5))
-                        .foregroundStyle(Theme.tertiaryText)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                }
-                .buttonStyle(.plain)
-                .help(model.store.file.path)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 12)
-            .frame(width: 228)
+            .frame(width: 220)
+            .background(Theme.pane)
+            VerticalHairline()
             VStack(spacing: 0) {
                 PageHeader(title: model.page.title, subtitle: model.page.subtitle)
                 ScrollView {
@@ -44,9 +48,9 @@ struct SettingsView: View {
                         }
                         page
                     }
-                    .frame(maxWidth: 680, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 4)
+                    .frame(maxWidth: 700, alignment: .leading)
+                    .padding(.horizontal, Theme.pageInset)
+                    .padding(.top, 24)
                     .padding(.bottom, 40)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -81,22 +85,24 @@ extension SettingsModel.Page {
     }
 }
 
-/// A group of settings: a heading over its rows, on a tile.
+/// A group of settings: a heading over its rows, on a tile. A page with one group goes
+/// without the heading, which would only repeat the page's title.
 private struct SettingsGroup<Content: View>: View {
-    let title: String
+    var title: String?
     var note: String?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeading(title: title) {
-                if let note {
-                    Text(note)
+            if let title {
+                SectionHeading(title: title) {
+                    if let note {
+                        Text(note)
+                    }
                 }
             }
             VStack(spacing: 0, content: content)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 14)
                 .tile()
         }
     }
@@ -135,11 +141,36 @@ private struct GeneralPage: View {
             ) { _ in call.toggleTranscriptInCall() }
         }
         SettingsGroup(title: "App") {
+            OptionMenu(
+                title: "Show Listener in the Dock", detail: dockDetail(window.showDockIcon),
+                value: dockTitle(window.showDockIcon)
+            ) {
+                ForEach(DockIcon.allCases, id: \.self) { choice in
+                    Button(dockTitle(choice)) { model.store.set(choice.rawValue, at: "window.showDockIcon") }
+                }
+            }
+            Hairline()
             OptionSwitch(
-                title: "Keep Listener in the Dock",
-                detail: "Off, it lives in the menu bar and shows in the Dock only while this window is open.",
-                isOn: window.showDockIcon
-            ) { model.store.set($0, at: "window.showDockIcon") }
+                title: "Show Listener in the menu bar",
+                detail: "Off, opening Listener again from Spotlight or Finder brings this window back.",
+                isOn: window.showMenuBarIcon
+            ) { model.store.set($0, at: "window.showMenuBarIcon") }
+        }
+    }
+
+    private func dockTitle(_ choice: DockIcon) -> String {
+        switch choice {
+        case .always: "Always"
+        case .whileOpen: "While this window is open"
+        case .never: "Never"
+        }
+    }
+
+    private func dockDetail(_ choice: DockIcon) -> String {
+        switch choice {
+        case .always: "Listener stays in the Dock and the app switcher."
+        case .whileOpen: "Listener leaves the Dock when this window closes."
+        case .never: "Listener stays out of the Dock and the app switcher."
         }
     }
 
@@ -172,11 +203,10 @@ private struct AnswersSettingsPage: View {
             Text(
                 "Who you are, what your calls are about and how you like answers. Each call type can add its own instructions."
             )
-            .font(.geist(12.5))
+            .font(.geist(12))
             .foregroundStyle(Theme.tertiaryText)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 4)
-            .padding(.top, 10)
+            .padding(.top, 8)
         }
         SettingsGroup(title: "Models") {
             ModelRow(
@@ -186,6 +216,10 @@ private struct AnswersSettingsPage: View {
             ModelRow(
                 model: model, title: "Deep", detail: "A fuller answer with detail",
                 settings: answers.deep, path: "answers.deep")
+            Hairline()
+            ModelRow(
+                model: model, title: "Plan and solution", detail: "Working through the task on your screen",
+                settings: answers.deepScreen, path: "answers.deepScreen")
             Hairline()
             ModelRow(
                 model: model, title: "Recap", detail: "Where the call has got to",
@@ -208,6 +242,8 @@ private struct AnswersSettingsPage: View {
                     "Drafts a quick answer each time they stop talking, so it shows the moment you press the key. A fraction of a cent a turn.",
                 isOn: answers.draftAhead
             ) { model.store.set($0, at: "answers.draftAhead") }
+            Hairline()
+            ScreenAnswersRow(model: model)
         }
         SettingsGroup(title: "After a call") {
             OptionSwitch(
@@ -230,6 +266,48 @@ private struct AnswersSettingsPage: View {
     }
 }
 
+/// Whether screen answers can see the screen, with the way to allow it.
+private struct ScreenAnswersRow: View {
+    let model: SettingsModel
+    @State private var allowed = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text("Answers from your screen")
+                        .font(.geist(13.5, .medium))
+                    Circle()
+                        .fill(allowed ? Theme.ready : Theme.amber)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
+                Text(detail)
+                    .font(.geist(12))
+                    .lineSpacing(2)
+                    .foregroundStyle(Theme.tertiaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if !allowed {
+                Button("Allow…", action: model.allowScreenAnswers)
+                    .buttonStyle(SoftButtonStyle(small: true))
+            }
+        }
+        .padding(.vertical, 13)
+        .onAppear { allowed = model.canSeeScreen }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Answers from your screen: \(allowed ? "allowed" : "not allowed yet")")
+    }
+
+    private var detail: String {
+        let what = "Plan, Solution and Screen each send one picture of your screen, taken as you press."
+        return allowed
+            ? what
+            : what + " Turn on Listener under Screen & System Audio Recording, then quit and reopen Listener."
+    }
+}
+
 /// One kind of answer's model, effort and thinking.
 private struct ModelRow: View {
     let model: SettingsModel
@@ -242,10 +320,10 @@ private struct ModelRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.geist(14, .medium))
+                    .font(.geist(13.5, .medium))
                 if let detail {
                     Text(detail)
-                        .font(.geist(12.5))
+                        .font(.geist(12))
                         .foregroundStyle(Theme.tertiaryText)
                 }
             }
@@ -332,9 +410,9 @@ private struct SpeechPage: View {
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Credentials")
-                            .font(.geist(14, .medium))
+                            .font(.geist(13.5, .medium))
                         Text(speech.googleCredentialsFile ?? "Application Default Credentials")
-                            .font(.geist(12.5))
+                            .font(.geist(12))
                             .foregroundStyle(Theme.tertiaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -342,10 +420,10 @@ private struct SpeechPage: View {
                     Spacer()
                     if speech.googleCredentialsFile != nil {
                         Button("Default") { model.store.set(nil, at: "speech.googleCredentialsFile") }
-                            .buttonStyle(PillButtonStyle(small: true))
+                            .buttonStyle(SoftButtonStyle(small: true))
                     }
                     Button("Choose…", action: model.chooseCredentialsFile)
-                        .buttonStyle(PillButtonStyle(small: true))
+                        .buttonStyle(SoftButtonStyle(small: true))
                 }
                 .padding(.vertical, 11)
             }
@@ -404,25 +482,24 @@ private struct ShortcutsPage: View {
         VStack(alignment: .leading, spacing: 10) {
             shortcuts
             Text("Click a shortcut, then press the keys you want. Escape cancels.")
-                .font(.geist(12.5))
+                .font(.geist(12))
                 .foregroundStyle(Theme.tertiaryText)
-                .padding(.horizontal, 4)
         }
     }
 
     private var shortcuts: some View {
-        SettingsGroup(title: "Shortcuts", note: "Work in any app") {
+        SettingsGroup {
             ForEach(Array(HotkeyAction.allCases.enumerated()), id: \.element) { index, action in
                 if index > 0 {
                     Hairline()
                 }
                 HStack(spacing: 14) {
                     Text(action.title.prefix(1).uppercased() + action.title.dropFirst())
-                        .font(.geist(14, .medium))
+                        .font(.geist(13.5, .medium))
                     Spacer()
                     if model.call.activeHotkeys[action] == nil, model.recording != action {
                         Text("Taken by another app")
-                            .font(.geist(12.5))
+                            .font(.geist(12))
                             .foregroundStyle(Theme.amber)
                             .help(
                                 "macOS wouldn't give Listener this shortcut, usually because another app has it. Pick another."
@@ -430,19 +507,20 @@ private struct ShortcutsPage: View {
                     }
                     ShortcutRecorder(model: model, action: action)
                 }
-                .frame(height: 50)
+                .frame(height: 46)
             }
             Hairline()
             HStack(spacing: 14) {
                 Text("Dictate")
-                    .font(.geist(14, .medium))
+                    .font(.geist(13.5, .medium))
                 Spacer()
                 HStack(spacing: 4) {
                     Keycap(label: "fn", large: true)
                     Keycap(label: "fn", large: true)
                 }
+                .padding(.horizontal, 4)
             }
-            .frame(height: 50)
+            .frame(height: 46)
         }
     }
 }
@@ -476,11 +554,13 @@ private struct ShortcutRecorder: View {
                         Text("None").foregroundStyle(Theme.tertiaryText).padding(.horizontal, 10)
                     }
                 }
-                .frame(minWidth: 110, minHeight: 32)
-                .background(Theme.selection, in: Capsule())
+                .frame(minWidth: 96, minHeight: 30)
+                .background(
+                    recording ? Theme.accentTint : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                )
                 .overlay {
                     if recording {
-                        Capsule().strokeBorder(Theme.accent, lineWidth: 1.5)
+                        RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1)
                     }
                 }
                 .contentShape(Rectangle())
@@ -526,7 +606,8 @@ private struct StoragePage: View {
         let storage = model.settings.storage
         SettingsGroup(title: "Calls") {
             OptionMenu(
-                title: "Keep calls for", detail: "Older calls are deleted when Listener starts.",
+                title: "Keep calls for",
+                detail: "Older calls are deleted when Listener starts, and older recordings with them.",
                 value: storage.retentionDays <= 0 ? "Forever" : "\(storage.retentionDays) days"
             ) {
                 ForEach([7, 14, 30, 90, 365], id: \.self) { days in
@@ -545,9 +626,9 @@ private struct StoragePage: View {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Folder")
-                        .font(.geist(14, .medium))
+                        .font(.geist(13.5, .medium))
                     Text(model.sessionsFolder)
-                        .font(.geist(12.5))
+                        .font(.geistMono(11))
                         .foregroundStyle(Theme.tertiaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -556,10 +637,10 @@ private struct StoragePage: View {
                 Spacer()
                 if storage.directory != nil {
                     Button("Default", action: model.resetSessionsFolder)
-                        .buttonStyle(PillButtonStyle(small: true))
+                        .buttonStyle(SoftButtonStyle(small: true))
                 }
                 Button("Change…", action: model.chooseSessionsFolder)
-                    .buttonStyle(PillButtonStyle(small: true))
+                    .buttonStyle(SoftButtonStyle(small: true))
                 Button {
                     model.call.openSessionsFolder()
                 } label: {
@@ -574,7 +655,8 @@ private struct StoragePage: View {
         SettingsGroup(title: "Screen sharing") {
             OptionSwitch(
                 title: "Hide the floating window when sharing",
-                detail: "Sharing your whole screen leaves the window out. Screenshots do too.",
+                detail: "Leaves it out of whole-screen shares in browser calls such as Google Meet, and out of "
+                    + "screenshots. Some apps still show it.",
                 isOn: model.call.hidesFromScreenSharing
             ) { _ in model.call.toggleHidingFromScreenSharing() }
         }
@@ -595,15 +677,15 @@ private struct KeyPage: View {
                     .frame(width: 7, height: 7)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.keySource == nil ? "No API key" : "API key found")
-                        .font(.geist(14, .medium))
+                        .font(.geist(13.5, .medium))
                     Text(model.keySource.map { "In \($0)" } ?? "Answers, summaries and tidied dictation need one.")
-                        .font(.geist(12.5))
+                        .font(.geist(12))
                         .foregroundStyle(Theme.tertiaryText)
                 }
                 Spacer()
                 if model.keySource == "Keychain" {
                     Button("Remove…", action: model.removeKey)
-                        .buttonStyle(PillButtonStyle(small: true))
+                        .buttonStyle(SoftButtonStyle(small: true))
                 }
             }
             .padding(.vertical, 12)
@@ -614,12 +696,12 @@ private struct KeyPage: View {
                 )
                 .textFieldStyle(.plain)
                 .font(.geistMono(12))
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .background(Theme.selection, in: Capsule())
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .panel(Theme.well, radius: Theme.controlRadius)
                 .onSubmit(save)
                 Button("Save", action: save)
-                    .buttonStyle(PillButtonStyle(kind: .ink, small: true))
+                    .buttonStyle(FilledButtonStyle(small: true))
                     .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.vertical, 12)
@@ -659,7 +741,7 @@ private struct OptionSlider: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(title)
-                .font(.geist(14, .medium))
+                .font(.geist(13.5, .medium))
             Spacer(minLength: 8)
             Slider(value: binding, in: range) { editing in
                 commit(editing)
@@ -667,8 +749,7 @@ private struct OptionSlider: View {
             .controlSize(.small)
             .frame(width: 200)
             Text(format(dragging ?? value))
-                .font(.geist(12.5))
-                .monospacedDigit()
+                .font(.geistMono(11.5))
                 .foregroundStyle(Theme.secondaryText)
                 .frame(width: 56, alignment: .trailing)
         }
@@ -700,7 +781,7 @@ private struct OptionField: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(title)
-                .font(.geist(14, .medium))
+                .font(.geist(13.5, .medium))
             Spacer(minLength: 8)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
@@ -715,7 +796,7 @@ private struct OptionField: View {
                     }
                 }
         }
-        .frame(height: 46)
+        .frame(height: 44)
         .onAppear { text = value }
         .onChange(of: value) { _, new in
             if !focused {

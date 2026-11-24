@@ -1,3 +1,5 @@
+import Foundation
+
 /// Which hotkey asked for the answer.
 public enum AnswerTier: String, Sendable, Codable, CaseIterable {
     /// Fast model, low effort, no thinking: the default hotkey.
@@ -30,15 +32,81 @@ public struct ModelSettings: Sendable, Codable, Equatable {
     }
 }
 
-/// A block of the user message. `cacheBreakpoint` asks the provider to cache the
-/// prompt up to and including this block.
+/// A picture sent to the model, such as the user's screen when they asked.
+public struct PromptImage: Sendable, Equatable {
+    public var data: Data
+    /// "image/png" or "image/jpeg".
+    public var mediaType: String
+
+    public init(data: Data, mediaType: String) {
+        self.data = data
+        self.mediaType = mediaType
+    }
+}
+
+/// A block of the user message: text, or a picture in its place. `cacheBreakpoint`
+/// asks the provider to cache the prompt up to and including this block.
 public struct PromptBlock: Sendable, Equatable {
     public var text: String
+    public var image: PromptImage?
     public var cacheBreakpoint: Bool
 
     public init(_ text: String, cacheBreakpoint: Bool = false) {
         self.text = text
         self.cacheBreakpoint = cacheBreakpoint
+    }
+
+    public init(image: PromptImage) {
+        text = ""
+        self.image = image
+        cacheBreakpoint = false
+    }
+}
+
+/// Takes a picture of the user's screen for an answer asked with the screen. The app's
+/// captures the display being worked on; tests pass a fake.
+public protocol ScreenCamera: Sendable {
+    func picture() async throws -> PromptImage
+}
+
+/// What an answer asked with the screen is for. A task worked on the screen goes plan,
+/// solution, then questions about it.
+public enum ScreenAsk: String, Sendable, Codable, CaseIterable {
+    /// How to go about the task on the screen, before any code. Asking for one starts a
+    /// new task: the plan and solution of the one before are forgotten.
+    case plan
+    /// The whole worked solution, keeping to the plan. It takes a while, so it is
+    /// written in the background while other answers come and go.
+    case solution
+    /// Whatever is being asked about what is on the screen, or what it needs next.
+    case question
+
+    public var tier: AnswerTier {
+        self == .question ? .quick : .deep
+    }
+}
+
+/// What an answer asked with the screen has to go on.
+public struct ScreenRequest: Sendable, Equatable {
+    public var ask: ScreenAsk
+    /// The screen as it is now, or nil when the picture could not be taken.
+    public var picture: PromptImage?
+    /// Pages of the task kept before its plan was asked for, oldest first: what one
+    /// screen could not show. They go with the plan and with its solution.
+    public var pages: [PromptImage]
+    /// The plan and the solution already given for the task on the screen.
+    public var plan: AnswerRecord?
+    public var solution: AnswerRecord?
+
+    public init(
+        ask: ScreenAsk, picture: PromptImage? = nil, pages: [PromptImage] = [], plan: AnswerRecord? = nil,
+        solution: AnswerRecord? = nil
+    ) {
+        self.ask = ask
+        self.picture = picture
+        self.pages = pages
+        self.plan = plan
+        self.solution = solution
     }
 }
 
@@ -49,12 +117,19 @@ public struct ModelRequest: Sendable, Equatable {
     public var system: String
     /// Cache the system prompt too. Only worth it when it is long enough to cache.
     public var cacheSystem: Bool
+    /// Someone is watching for the answer, so a provider may send the request a second
+    /// time alongside the first when the first is slow to start.
+    public var isUrgent: Bool
     public var user: [PromptBlock]
 
-    public init(settings: ModelSettings, system: String, cacheSystem: Bool = false, user: [PromptBlock]) {
+    public init(
+        settings: ModelSettings, system: String, cacheSystem: Bool = false, isUrgent: Bool = false,
+        user: [PromptBlock]
+    ) {
         self.settings = settings
         self.system = system
         self.cacheSystem = cacheSystem
+        self.isUrgent = isUrgent
         self.user = user
     }
 }

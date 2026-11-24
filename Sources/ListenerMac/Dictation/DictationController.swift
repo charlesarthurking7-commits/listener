@@ -229,7 +229,7 @@ final class DictationController {
                 result.text, formattingLists: settings.dictation.formattedLists, font: destination.font)
             lastPaste = paste
             let outcome = TextInserter.insert(paste, pressingReturn: pressesEnter)
-            recordStats(paste.text, spoken: spoken, in: destination.target)
+            recordStats(paste.text, spoken: spoken, in: destination.target, cost: cost(of: result))
             switch outcome {
             case .pasted:
                 finish(generation)
@@ -312,7 +312,7 @@ final class DictationController {
 
     /// Adds the dictation to the counts the main window shows, with the app it went into.
     /// Its words are not kept.
-    private func recordStats(_ text: String, spoken: Duration, in target: DictationTarget) {
+    private func recordStats(_ text: String, spoken: Duration, in target: DictationTarget, cost: Double) {
         let file = environment.paths.dictationStatsFile
         guard var stats = DictationStats.load(from: file) else {
             Log.dictation.error("dictation-stats.json can't be read, so this dictation isn't counted")
@@ -320,7 +320,7 @@ final class DictationController {
         }
         stats.record(
             words: DictationStats.wordCount(text), seconds: spoken.inSeconds, appID: target.bundleID,
-            appName: target.appName, at: Date())
+            appName: target.appName, cost: cost, at: Date())
         do {
             try stats.save(to: file)
         } catch {
@@ -405,16 +405,18 @@ final class DictationController {
         return model
     }
 
+    /// What Claude's tidying cost, in dollars. Nothing when the words were typed as heard.
+    private func cost(of typed: DictationTidier.Result) -> Double {
+        typed.usage.flatMap { settings.prices.models[settings.dictation.model.model]?.cost(of: $0) } ?? 0
+    }
+
     private func log(
         heard: String, typed: DictationTidier.Result, pressesEnter: Bool, settling: Duration, total: Duration
     ) {
         let words = DictationTidier.wordCount(heard)
         let settlingMs = Int(settling.inSeconds * 1000)
         let totalMs = Int(total.inSeconds * 1000)
-        let cost = typed.usage.flatMap { usage in
-            settings.prices.models[settings.dictation.model.model]?.cost(of: usage)
-        }
-        let dollars = String(format: "%.5f", cost ?? 0)
+        let dollars = String(format: "%.5f", cost(of: typed))
         let thenReturn = pressesEnter ? " and pressed Return" : ""
         Log.dictation.info(
             "Dictated \(words) words\(thenReturn, privacy: .public): settled \(settlingMs) ms, typed \(totalMs) ms after stop, $\(dollars, privacy: .public)"

@@ -118,7 +118,7 @@ private struct TranscriptRowView: View, Equatable {
             if row.showsSpeaker {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(row.speaker.spokenName)
-                        .font(.geist(12, .semibold))
+                        .font(.geist(12, .medium))
                         .foregroundStyle(row.speaker.tint)
                     if let start = row.start {
                         Text(DisplayFormat.clock(start))
@@ -155,7 +155,7 @@ private struct JumpToLatestButton: View {
         Button(action: action) {
             Label("Jump to latest", systemImage: "arrow.down")
                 .labelStyle(CompactLabelStyle(spacing: 5))
-                .font(.geist(12, .semibold))
+                .font(.geist(12, .medium))
                 .padding(.horizontal, 12)
                 .frame(height: 28)
                 .contentShape(Capsule())
@@ -178,7 +178,7 @@ private struct FloatingCapsule: ViewModifier {
     private func materialCapsule(_ content: Content) -> some View {
         content
             .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.cardStroke, lineWidth: 0.5))
+            .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
     }
 }

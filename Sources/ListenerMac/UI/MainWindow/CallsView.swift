@@ -2,14 +2,19 @@ import ListenerCore
 import SwiftUI
 
 /// Saved calls on the left, newest first and grouped by day, with a search across
-/// everything said; the picked call on the right.
+/// everything said; the picked call on the right. The Recordings section is the same
+/// page over imported recordings, with the way in for new ones: a link to paste, a
+/// file to choose, or a file dropped anywhere on it.
 struct CallsView: View {
     let model: CallsModel
+    @State private var isTargeted = false
 
     var body: some View {
-        HStack(spacing: 0) {
+        let page = HStack(spacing: 0) {
             CallList(model: model)
-                .frame(width: 340)
+                .frame(width: 320)
+                .background(Theme.pane)
+            VerticalHairline()
             if let live = model.liveCallID, model.selection == live {
                 LiveCallView(model: model)
             } else if let detail = model.detail {
@@ -19,64 +24,104 @@ struct CallsView: View {
                 NoCallView(model: model)
             }
         }
+        if model.kind == .recordings {
+            page
+                .overlay {
+                    if isTargeted {
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                            .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                            .padding(10)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    model.imports.add(urls)
+                    return true
+                } isTargeted: {
+                    isTargeted = $0
+                }
+        } else {
+            page
+        }
     }
 }
 
 private struct CallList: View {
     @Bindable var model: CallsModel
+    @State private var importing = false
 
     var body: some View {
+        let isRecordings = model.kind == .recordings
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Calls", inset: 24) {
+            PageHeader(title: isRecordings ? "Recordings" : "Calls", inset: Theme.paneInset) {
                 Text(retention)
                     .font(.geist(12))
                     .foregroundStyle(Theme.tertiaryText)
-                    .help("Keep calls for, in Settings under Storage and privacy: older calls are deleted at launch")
+                    .help(
+                        "Keep calls for, in Settings under Storage and privacy: older "
+                            + "\(isRecordings ? "recordings" : "calls") are deleted at launch")
+                if isRecordings {
+                    Button {
+                        importing = true
+                    } label: {
+                        Label("Import", systemImage: "plus")
+                    }
+                    .buttonStyle(SoftButtonStyle(small: true))
+                    .help("Transcribe a video from a link, or a recording on this Mac")
+                    .popover(isPresented: $importing, arrowEdge: .bottom) {
+                        ImportPopover(imports: model.imports, isPresented: $importing)
+                    }
+                    .onChange(of: importing) { _, isOpen in
+                        // As the popover closes, SwiftUI puts the cursor in the search
+                        // field, which would look in use.
+                        if !isOpen {
+                            DispatchQueue.main.async {
+                                NSApp.mainWindow?.makeFirstResponder(nil)
+                            }
+                        }
+                    }
+                }
             }
             SearchField(prompt: "Search everything that was said", text: $model.query)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
             if model.callTypes.count > 1 {
                 ScrollView(.horizontal) {
-                    Chips(
+                    Segments(
                         options: [.init(value: nil, title: "All")]
                             + model.callTypes.map { .init(value: $0, title: $0) },
-                        selection: $model.typeFilter, label: "Call type")
+                        selection: $model.typeFilter, label: "Call type", loose: true
+                    )
+                    .padding(.horizontal, 12)
                 }
                 .scrollIndicators(.never)
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
+                .padding(.top, 10)
             }
-            if model.groups.isEmpty {
+            let imports = isRecordings ? model.imports.rows : []
+            if model.groups.isEmpty && imports.isEmpty {
                 EmptyList(model: model)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(model.groups) { group in
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(group.title)
-                                    .font(.geist(14, .semibold))
-                                    .accessibilityAddTraits(.isHeader)
-                                Spacer(minLength: 8)
-                                Text(CallText.days(group.rows.map(\.call.startedAt)))
-                                    .font(.geist(12.5))
-                                    .foregroundStyle(Theme.tertiaryText)
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.top, 22)
-                            .padding(.bottom, 8)
-                            VStack(spacing: 0) {
-                                ForEach(group.rows) { row in
-                                    CallRow(row: row, isOn: model.selection == row.id) {
-                                        model.selection = row.id
-                                    }
+                        if !imports.isEmpty {
+                            GroupHeading(title: "Importing", detail: imports.count == 1 ? "" : "one at a time")
+                            ForEach(imports) { item in
+                                ImportRow(item: item, isOnHold: model.imports.isOnHold) {
+                                    model.imports.remove(item.id)
                                 }
                             }
-                            .padding(6)
-                            .tile(radius: 20)
+                        }
+                        ForEach(model.groups) { group in
+                            GroupHeading(title: group.title, detail: CallText.days(group.rows.map(\.call.startedAt)))
+                            ForEach(group.rows) { row in
+                                CallRow(row: row, isOn: model.selection == row.id) {
+                                    model.selection = row.id
+                                }
+                            }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 12)
                 }
             }
         }
@@ -88,26 +133,176 @@ private struct CallList: View {
     }
 }
 
+/// The line over a group of rows: its name, and a note on the right.
+private struct GroupHeading: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.geist(12, .medium))
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Text(detail)
+                .font(.geist(12))
+                .foregroundStyle(Theme.tertiaryText)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 18)
+        .padding(.bottom, 6)
+    }
+}
+
+/// A recording on its way to becoming a call: what it is, how far it has got and a
+/// button to stop it. One that failed says why until it is dismissed.
+private struct ImportRow: View {
+    let item: ImportQueue.Item
+    /// Imports wait while a call runs.
+    let isOnHold: Bool
+    let remove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.title)
+                .font(.geist(13.5))
+                .lineSpacing(2)
+                .foregroundStyle(Theme.text)
+                .lineLimit(2)
+                .truncationMode(.middle)
+            if case .running(let stage) = item.state {
+                ProgressView(value: stage.fraction)
+                    .progressViewStyle(.linear)
+                    .controlSize(.small)
+                    .tint(Theme.accent)
+                    .accessibilityLabel(stage.label)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(status)
+                    .font(.geist(12))
+                    .foregroundStyle(isFailed ? Theme.danger : Theme.tertiaryText)
+                    .monospacedDigit()
+                    .lineLimit(isFailed ? 4 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button(isFailed ? "Dismiss" : "Cancel", action: remove)
+                    .buttonStyle(LinkButtonStyle())
+                    .help(isFailed ? "Take this off the list" : "Stop the import and delete its audio")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(item.title), \(status)")
+    }
+
+    private var isFailed: Bool {
+        if case .failed = item.state {
+            return true
+        }
+        return false
+    }
+
+    private var status: String {
+        switch item.state {
+        case .waiting:
+            return isOnHold ? "Waiting for the call to end" : "Waiting"
+        case .failed(let reason):
+            return reason
+        case .running(let stage):
+            guard let fraction = stage.fraction else {
+                return stage.label
+            }
+            return "\(stage.label) · \(Int((fraction * 100).rounded(.down)))%"
+        }
+    }
+}
+
+/// Where a recording comes in: a link to paste, or a file to choose.
+private struct ImportPopover: View {
+    let imports: ImportsModel
+    @Binding var isPresented: Bool
+    @State private var link = ""
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Transcribe a recording")
+                .font(.geist(13, .medium))
+            HStack(spacing: 8) {
+                TextField("Paste a link to a video", text: $link)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.geist(13))
+                    .onSubmit(add)
+                Button("Transcribe", action: add)
+                    .buttonStyle(FilledButtonStyle(small: true))
+                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .keyboardShortcut(.defaultAction)
+            }
+            if let problem {
+                Text(problem)
+                    .font(.geist(11.5))
+                    .foregroundStyle(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("It is transcribed on this Mac. Audio from a link is deleted afterwards.")
+                    .font(.geist(11))
+                    .lineSpacing(2)
+                    .foregroundStyle(Theme.tertiaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Choose a File…") {
+                    isPresented = false
+                    imports.chooseFiles()
+                }
+                .buttonStyle(SoftButtonStyle(small: true))
+                .fixedSize()
+            }
+        }
+        .padding(14)
+        .frame(width: 400)
+    }
+
+    private func add() {
+        guard !link.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return
+        }
+        problem = imports.add(link)
+        if problem == nil {
+            isPresented = false
+        }
+    }
+}
+
 private struct EmptyList: View {
     let model: CallsModel
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Spacer()
             if model.isSearching {
                 ProgressView()
                     .controlSize(.small)
             } else if !model.query.isEmpty {
                 Text("Nothing matches \u{201C}\(model.query)\u{201D}")
-                    .heading(17)
+                    .heading(14)
                 Text("Search finds words in titles, summaries and transcripts.")
-                    .font(.geist(13))
+                    .font(.geist(12.5))
+                    .foregroundStyle(Theme.tertiaryText)
+            } else if model.kind == .recordings {
+                Text("No recordings yet")
+                    .heading(14)
+                Text("Press Import to transcribe a video or a file.")
+                    .font(.geist(12.5))
                     .foregroundStyle(Theme.tertiaryText)
             } else {
                 Text("No calls yet")
-                    .heading(17)
+                    .heading(14)
                 Text("Calls appear here once they end.")
-                    .font(.geist(13))
+                    .font(.geist(12.5))
                     .foregroundStyle(Theme.tertiaryText)
             }
             Spacer()
@@ -119,8 +314,8 @@ private struct EmptyList: View {
     }
 }
 
-/// A call in the list: its initial and title, then its type, length and what is left to
-/// do, with when it was on the right.
+/// A call in the list: its title, then its type, length and what is left to do, with
+/// when it was on the right.
 private struct CallRow: View {
     let row: CallsModel.Row
     let isOn: Bool
@@ -129,45 +324,41 @@ private struct CallRow: View {
 
     var body: some View {
         Button(action: select) {
-            HStack(alignment: .top, spacing: 12) {
-                if row.isLive {
-                    Circle()
-                        .fill(Theme.recordingTint)
-                        .overlay { Circle().fill(Theme.recording).frame(width: 9, height: 9) }
-                        .frame(width: 36, height: 36)
-                } else {
-                    RoundGlyph(letter: initial)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(row.isLive ? "This call" : CallText.title(row.call))
-                        .font(.geist(14.5, .medium))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(row.isLive ? "This call" : CallText.title(row.call))
+                    .font(.geist(13.5))
+                    .lineSpacing(2)
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let snippet = row.snippet {
+                    Text(SnippetText.attributed(snippet))
+                        .font(.geist(12.5))
                         .lineSpacing(2)
-                        .foregroundStyle(Theme.text)
+                        .foregroundStyle(Theme.secondaryText)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    if let snippet = row.snippet {
-                        Text(SnippetText.attributed(snippet))
-                            .font(.geist(12.5))
-                            .lineSpacing(2)
-                            .foregroundStyle(Theme.secondaryText)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        meta
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        Text(CallText.margin(row.call.startedAt))
-                            .monospacedDigit()
-                    }
-                    .font(.geist(12.5))
-                    .foregroundStyle(Theme.tertiaryText)
                 }
-                .padding(.top, 1)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if row.isLive {
+                        Circle()
+                            .fill(Theme.recording)
+                            .frame(width: 6, height: 6)
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2.5 }
+                    }
+                    meta
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(CallText.margin(row.call.startedAt))
+                        .monospacedDigit()
+                }
+                .font(.geist(12))
+                .foregroundStyle(Theme.tertiaryText)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 10)
-            .rowBackground(isOn: isOn, hovering: hovering, radius: 14)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .rowBackground(isOn: isOn, hovering: hovering)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -176,32 +367,30 @@ private struct CallRow: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    /// The first letter or digit of the title, like a contact's initial.
-    private var initial: String {
-        CallText.title(row.call).first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "·"
-    }
-
     private var meta: Text {
         if row.isLive {
             return Text("Live").foregroundColor(Theme.recordingText).fontWeight(.medium)
-                + Text(", \(row.call.callType ?? "Call")")
+                + Text(" · \(row.call.callType ?? "Call")")
         }
-        var line = Text(row.call.callType ?? "Call")
+        // A recording says where it came from, where a call says what kind it was.
+        var line = Text(row.call.recording.map { $0.site ?? "File" } ?? row.call.callType ?? "Call")
         if let duration = row.call.duration {
-            line = line + Text(", \(CallText.minutes(duration))")
+            line = line + Text(" · \(CallText.minutes(duration))")
         }
         if row.call.summaryDue {
             return line + Text(" · writing the summary")
         }
         if row.call.myOpenActionItems > 0 {
-            return line + Text(" · ") + Text("\(row.call.myOpenActionItems) to do").foregroundColor(Theme.amber)
+            return line + Text(" · ")
+                + Text("\(row.call.myOpenActionItems) to do").foregroundColor(Theme.text).fontWeight(.medium)
         }
         return line
     }
 
     private var spokenLabel: String {
         var parts = [
-            row.isLive ? "This call, live" : CallText.title(row.call), row.call.callType ?? "Call",
+            row.isLive ? "This call, live" : CallText.title(row.call),
+            row.call.recording.map { $0.site ?? "File" } ?? row.call.callType ?? "Call",
             CallText.when(row.call.startedAt),
         ]
         if let duration = row.call.duration {
@@ -223,7 +412,7 @@ private struct NoCallView: View {
     var body: some View {
         VStack(spacing: 0) {
             SectionBar { Spacer() }
-            if Readiness.needsAttention(model.call.readiness) {
+            if model.kind == .calls, Readiness.needsAttention(model.call.readiness) {
                 SetupChecklist(model: model.call)
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
@@ -234,22 +423,37 @@ private struct NoCallView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var words: (title: String, detail: String) {
+        switch (model.kind, model.calls.isEmpty) {
+        case (.calls, true):
+            (
+                "Your calls will be here",
+                "After each call: what was said, the answers Listener suggested, and a summary with action items and a follow-up email."
+            )
+        case (.calls, false):
+            ("Pick a call", "Its summary, transcript and answers show here.")
+        case (.recordings, true):
+            (
+                "Transcribe a video or a recording",
+                "Press Import and paste a link, or drop an audio or video file here. It is transcribed on this Mac, and Claude writes what it covers. Audio from a link is deleted once it is transcribed."
+            )
+        case (.recordings, false):
+            ("Pick a recording", "Its summary and transcript show here.")
+        }
+    }
+
     @ViewBuilder private var placeholder: some View {
         VStack(spacing: 0) {
             Spacer()
-            Text(model.calls.isEmpty ? "Your calls will be here" : "Pick a call")
-                .heading(24)
-            Text(
-                model.calls.isEmpty
-                    ? "After each call: what was said, the answers Listener suggested, and a summary with action items and a follow-up email."
-                    : "Its summary, transcript and answers show here."
-            )
-            .font(.geist(14))
-            .lineSpacing(4)
-            .foregroundStyle(Theme.secondaryText)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 380)
-            .padding(.top, 10)
+            Text(words.title)
+                .heading(17)
+            Text(words.detail)
+                .font(.geist(13.5))
+                .lineSpacing(4)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+                .padding(.top, 8)
             Spacer()
             Spacer()
         }
@@ -374,19 +578,19 @@ private struct LiveCallView: View {
                         .frame(width: 7, height: 7)
                         .background(Circle().fill(Theme.recording.opacity(0.2)).frame(width: 13, height: 13))
                     Text("Live")
-                        .font(.geist(13, .semibold))
+                        .font(.geist(13, .medium))
                     if let since = call.listeningSince {
                         TimelineView(.periodic(from: since, by: 1)) { context in
                             Text(DisplayFormat.clock(context.date.timeIntervalSince(since)))
-                                .font(.geist(13, .medium))
-                                .monospacedDigit()
+                                .font(.geistMono(12, .medium))
                                 .foregroundStyle(Theme.recordingText)
                         }
                     }
                 }
+                .fixedSize()
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Listening now")
-                Spacer()
+                Spacer(minLength: 12)
                 AnswerButtons(call: call)
                 Button {
                     model.showFloatingWindow?()
@@ -403,7 +607,8 @@ private struct LiveCallView: View {
                         RoundedRectangle(cornerRadius: 2).fill(Theme.recording).frame(width: 8, height: 8)
                     }
                 }
-                .buttonStyle(PillButtonStyle())
+                .buttonStyle(SoftButtonStyle())
+                .fixedSize()
                 .disabled(call.phase != .listening)
                 .accessibilityLabel("Stop listening")
             }
@@ -412,22 +617,22 @@ private struct LiveCallView: View {
                     if let id = call.answerID {
                         AnswerCardView(model: call, maxTextHeight: max(proxy.size.height * 0.5, 160))
                             .id(id)
-                            .frame(maxWidth: 680)
-                            .padding(.horizontal, 24)
-                            .padding(.top, 16)
+                            .frame(maxWidth: 700)
+                            .padding(.horizontal, Theme.pageInset)
+                            .padding(.top, 20)
                             .padding(.bottom, 6)
                     }
                     if call.hasTranscript {
                         TranscriptView(model: call)
-                            .frame(maxWidth: 680)
-                            .padding(.horizontal, 8)
+                            .frame(maxWidth: 700)
+                            .padding(.horizontal, Theme.pageInset - Theme.gutter)
                     } else {
                         VStack(spacing: 8) {
                             Spacer()
                             Text("Listening")
-                                .heading(24)
+                                .heading(17)
                             Text("The transcript appears here as people speak.")
-                                .font(.geist(14))
+                                .font(.geist(13.5))
                                 .foregroundStyle(Theme.secondaryText)
                             Spacer()
                             Spacer()
@@ -440,32 +645,65 @@ private struct LiveCallView: View {
     }
 }
 
-/// Quick, Deep and Recap, each with its hotkey in the tooltip.
+/// The six answers, each with its hotkey in the tooltip.
 struct AnswerButtons: View {
     let call: CallModel
     /// Shares out the width, as under Stop in the sidebar.
     var fills = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(AnswerTier.allCases, id: \.self) { tier in
-                let hotkey = call.activeHotkeys[tier.hotkeyAction]
-                Button {
-                    call.ask(tier)
-                } label: {
-                    // Side by side in the sidebar there is room for the words alone.
-                    if fills {
-                        Text(tier.title)
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        Label(tier.title, systemImage: tier.symbol)
-                    }
+        if fills {
+            // The words only fit two across in the sidebar.
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    button(.quick)
+                    button(.deep)
                 }
-                .buttonStyle(PillButtonStyle(small: fills))
-                .disabled(!call.canAsk)
-                .help(hotkey.map { "\(tier.hotkeyAction.title): \($0.displayString)" } ?? tier.hotkeyAction.title)
-                .accessibilityLabel(tier.hotkeyAction.title)
+                HStack(spacing: 6) {
+                    button(.plan)
+                    button(.solution)
+                }
+                HStack(spacing: 6) {
+                    button(.screen)
+                    button(.recap)
+                }
+            }
+        } else {
+            // Icons alone where the bar has no room for the words.
+            ViewThatFits(in: .horizontal) {
+                row(titled: true)
+                row(titled: false)
+            }
+            .layoutPriority(1)
+        }
+    }
+
+    private func row(titled: Bool) -> some View {
+        HStack(spacing: 6) {
+            ForEach(AnswerKind.allCases, id: \.self) { button($0, titled: titled) }
+        }
+    }
+
+    private func button(_ kind: AnswerKind, titled: Bool = true) -> some View {
+        let hotkey = call.activeHotkeys[kind.hotkeyAction]
+        let name = kind.hotkeyAction.title
+        return Button {
+            call.ask(kind)
+        } label: {
+            if fills {
+                Text(kind.title)
+                    .frame(maxWidth: .infinity)
+            } else if titled {
+                Label(kind.title, systemImage: kind.symbol)
+                    .fixedSize()
+            } else {
+                Image(systemName: kind.symbol)
+                    .imageScale(.small)
             }
         }
+        .buttonStyle(SoftButtonStyle(small: fills))
+        .disabled(!call.canAsk)
+        .help(hotkey.map { "\(name): \($0.displayString)" } ?? name)
+        .accessibilityLabel(name)
     }
 }

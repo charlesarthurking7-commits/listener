@@ -23,6 +23,12 @@ final class CallModel {
     /// The answer on screen, for layout that must not redraw with every word.
     private(set) var answerID: Int?
     private(set) var answerBlocks: [AnswerBlock] = []
+    /// Where the answer on screen stands among the call's answers.
+    private(set) var answerPosition: AnswerPosition?
+    /// The solution being written, or ready, behind the answer on the card.
+    private(set) var waitingSolution: AnswerCard?
+    /// How many pages of a task are waiting for the next plan.
+    private(set) var keptPages = 0
     private(set) var callNotices: [Notice] = []
     private(set) var outcome: CallOutcome?
     /// Counts the times summaries left unfinished last time were dealt with, written or
@@ -263,14 +269,56 @@ final class CallModel {
     /// `pressedAt` is when the hotkey went down, or now for a button or the menu. It is
     /// taken before the hop to the session actor, so that wait counts towards the
     /// answer's latency and two quick presses keep their order.
-    func ask(_ tier: AnswerTier, pressedAt: ContinuousClock.Instant = .now) {
+    ///
+    /// A call has one plan. Asking for it again brings it back to the card, because a
+    /// plan made later sees only what is on the screen by then.
+    func ask(_ kind: AnswerKind, pressedAt: ContinuousClock.Instant = .now) {
+        if kind == .plan, state.showPlan() {
+            publish()
+            return
+        }
+        request(kind, pressedAt: pressedAt)
+    }
+
+    /// A plan for a new task: the call's plan and solution are dropped for new ones.
+    func askForNewPlan(pressedAt: ContinuousClock.Instant = .now) {
+        request(.plan, pressedAt: pressedAt)
+    }
+
+    private func request(_ kind: AnswerKind, pressedAt: ContinuousClock.Instant) {
         guard state.canAsk, let session else {
             state.addNotice(.info, "Answers need a live call. Press Start first.")
             publish()
             return
         }
         Task {
-            await session.requestAnswer(tier, pressedAt: pressedAt)
+            if let screen = kind.screen {
+                await session.requestScreenAnswer(screen, pressedAt: pressedAt)
+            } else {
+                await session.requestAnswer(kind.tier, pressedAt: pressedAt)
+            }
+        }
+    }
+
+    /// Keeps the screen as it is for the next plan: a task that runs over several pages
+    /// is planned from all of them.
+    func keepPage() {
+        guard state.canAsk, let session else {
+            state.addNotice(.info, "Pages are kept during a live call. Press Start first.")
+            publish()
+            return
+        }
+        Task {
+            await session.keepPage()
+        }
+    }
+
+    func forgetKeptPages() {
+        guard let session else {
+            return
+        }
+        Task {
+            await session.forgetKeptPages()
         }
     }
 
@@ -297,7 +345,7 @@ final class CallModel {
         if transparency == .solid {
             return 1
         }
-        if transparency == .clear && isInCall && answerID == nil && !isPointerOver {
+        if transparency == .clear && isInCall && answerID == nil && keptPages == 0 && !isPointerOver {
             return WindowTransparency.clearIdleOpacity
         }
         return settings.window.opacity
@@ -326,12 +374,27 @@ final class CallModel {
     private static let screenSharingKey = "hidesFromScreenSharing"
 
     func dismissAnswer() {
-        if state.dismissAnswer() != nil, let session {
+        if let id = state.dismissAnswer(), let session {
             Task {
-                await session.cancelAnswer()
+                await session.cancelAnswer(id: id)
             }
         }
         publish()
+    }
+
+    /// Puts the solution that was written behind the card onto it.
+    func showWaitingSolution() {
+        if state.showWaitingSolution() {
+            publish()
+        }
+    }
+
+    /// Shows the answer before the one on screen, or the one after. A new answer takes the
+    /// card's place; this is the way back to the one it replaced.
+    func stepAnswer(back: Bool) {
+        if state.stepAnswer(back: back) {
+            publish()
+        }
     }
 
     /// Whether the answer has words to say, beyond notes in brackets for the user.
@@ -344,10 +407,15 @@ final class CallModel {
         }
     }
 
-    /// Copies what to say, leaving out the notes in brackets that are only for the user.
-    /// Returns whether anything was copied.
+    /// Whether Copy takes the answer's code alone, to paste into an editor.
+    var copiesCode: Bool {
+        answerBlocks.contains { $0.kind == .code }
+    }
+
+    /// Copies the answer's code when it has any, otherwise what to say. The notes in
+    /// brackets are only for the user and are never copied. Returns whether anything was.
     func copyAnswer() -> Bool {
-        let text = markup.textToSay
+        let text = markup.textToCopy
         guard !text.isEmpty else {
             return false
         }
@@ -399,7 +467,7 @@ final class CallModel {
             if let url = URL(string: link) {
                 NSWorkspace.shared.open(url)
             }
-        case .openCall(let directory):
+        case .openCall(let directory), .openRecording(let directory):
             showMain?(URL(fileURLWithPath: directory))
         }
     }
@@ -693,6 +761,9 @@ final class CallModel {
             update(\.answerID, state.answer?.id)
             update(\.answerBlocks, markup.blocks)
         }
+        update(\.answerPosition, state.answerPosition)
+        update(\.waitingSolution, state.waitingSolution)
+        update(\.keptPages, state.keptPages)
         update(\.callNotices, state.notices)
         update(\.outcome, state.outcome)
         update(\.hearing, state.hearing)

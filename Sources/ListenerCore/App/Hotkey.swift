@@ -2,7 +2,21 @@
 public enum HotkeyAction: String, Sendable, CaseIterable {
     case quickAnswer
     case deepAnswer
+    /// How to go about the task on the screen; its solution follows on its own. Once
+    /// the call has a plan, this brings it back to the card.
+    case plan
+    /// A plan for a new task, in place of the one the call has.
+    case newPlan
+    /// Keeps the screen as it is for the next plan, when the task runs over several.
+    case keepPage
+    /// The solution to the task on the screen, written again.
+    case solution
+    /// An answer to what is being asked about the screen.
+    case screenAnswer
     case recap
+    /// The answer before the one on screen: a new answer replaces the card, not the answer.
+    case previousAnswer
+    case nextAnswer
     case toggleListening
     case toggleWindow
 
@@ -10,7 +24,14 @@ public enum HotkeyAction: String, Sendable, CaseIterable {
         switch self {
         case .quickAnswer: "Quick answer"
         case .deepAnswer: "Deep answer"
+        case .plan: "Plan for my screen"
+        case .newPlan: "New plan for my screen"
+        case .keepPage: "Keep this page for the plan"
+        case .solution: "Solution for my screen"
+        case .screenAnswer: "Screen answer"
         case .recap: "Recap so far"
+        case .previousAnswer: "Previous answer"
+        case .nextAnswer: "Next answer"
         case .toggleListening: "Start or stop listening"
         case .toggleWindow: "Show or hide the window"
         }
@@ -26,6 +47,16 @@ extension AnswerTier {
         case .quick: .quickAnswer
         case .deep: .deepAnswer
         case .recap: .recap
+        }
+    }
+}
+
+extension ScreenAsk {
+    public var hotkeyAction: HotkeyAction {
+        switch self {
+        case .plan: .plan
+        case .solution: .solution
+        case .question: .screenAnswer
         }
     }
 }
@@ -224,7 +255,14 @@ extension HotkeySettings {
         switch action {
         case .quickAnswer: quickAnswer
         case .deepAnswer: deepAnswer
+        case .plan: plan
+        case .newPlan: newPlan
+        case .keepPage: keepPage
+        case .solution: solution
+        case .screenAnswer: screenAnswer
         case .recap: recap
+        case .previousAnswer: previousAnswer
+        case .nextAnswer: nextAnswer
         case .toggleListening: toggleListening
         case .toggleWindow: toggleWindow
         }

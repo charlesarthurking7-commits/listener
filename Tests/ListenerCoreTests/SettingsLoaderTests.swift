@@ -61,6 +61,29 @@ final class SettingsLoaderTests {
         expectProblem(#"{"answers": {"deep": {"thinking": "always"}}}"#, "answers.deep.thinking cannot be \"always\"")
     }
 
+    @Test func dockIconIsOneOfThreeChoices() throws {
+        #expect(try decode("{}").0.window.showDockIcon == .whileOpen)
+        #expect(try decode(#"{"window": {"showDockIcon": "never"}}"#).0.window.showDockIcon == .never)
+        expectProblem(#"{"window": {"showDockIcon": "sometimes"}}"#, "window.showDockIcon cannot be \"sometimes\"")
+    }
+
+    @Test func menuBarIconShowsUnlessTurnedOff() throws {
+        #expect(try decode("{}").0.window.showMenuBarIcon)
+        #expect(try !decode(#"{"window": {"showMenuBarIcon": false}}"#).0.window.showMenuBarIcon)
+    }
+
+    @Test func dockIconStillTakesTheOlderTrueOrFalse() throws {
+        #expect(try decode(#"{"window": {"showDockIcon": true}}"#).0.window.showDockIcon == .always)
+        #expect(try decode(#"{"window": {"showDockIcon": false}}"#).0.window.showDockIcon == .whileOpen)
+    }
+
+    @Test func dockIconFollowsTheMainWindowOnlyWhenSetTo() {
+        #expect(DockIcon.always.isShown(mainWindowOpen: false))
+        #expect(DockIcon.whileOpen.isShown(mainWindowOpen: true))
+        #expect(!DockIcon.whileOpen.isShown(mainWindowOpen: false))
+        #expect(!DockIcon.never.isShown(mainWindowOpen: true))
+    }
+
     @Test func newPriceEntryMustBeComplete() {
         expectProblem(
             #"{"prices": {"models": {"my-model": {"input": 1}}}}"#, "prices.models.my-model is missing \"output\"")

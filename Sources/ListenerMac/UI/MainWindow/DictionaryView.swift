@@ -10,13 +10,13 @@ struct DictionaryView: View {
         VStack(spacing: 0) {
             PageHeader(title: "Dictionary", subtitle: "Spellings dictation uses, learned from your fixes") {
                 SearchField(prompt: "Find a word", text: $model.query)
-                    .frame(width: 220)
+                    .frame(width: 200)
                 Button {
                     adding = true
                 } label: {
                     Label("Add Word", systemImage: "plus")
                 }
-                .buttonStyle(PillButtonStyle())
+                .buttonStyle(SoftButtonStyle())
                 .popover(isPresented: $adding, arrowEdge: .bottom) {
                     AddWord(model: model, isPresented: $adding)
                 }
@@ -32,13 +32,13 @@ struct DictionaryView: View {
                 .accessibilityLabel("More")
             }
             ScrollView {
-                HStack(alignment: .top, spacing: 24) {
+                HStack(alignment: .top, spacing: 28) {
                     WordList(model: model)
                     DictationOptions(store: model.store)
                         .frame(width: 320)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 4)
+                .padding(.horizontal, Theme.pageInset)
+                .padding(.top, 20)
                 .padding(.bottom, 32)
             }
         }
@@ -54,12 +54,14 @@ private struct WordList: View {
                 MessageBanner(text: message) { model.message = nil }
                     .padding(.bottom, 14)
             }
-            Chips(
+            Segments(
                 options: [
                     .init(value: DictionaryModel.Filter.all, title: "All", count: model.words.count),
                     .init(value: .learned, title: "Learned", count: model.learnedCount),
                     .init(value: .added, title: "Added by you", count: model.words.count - model.learnedCount),
-                ], selection: $model.filter, label: "Show")
+                ], selection: $model.filter, label: "Show"
+            )
+            .fixedSize()
             if model.words.isEmpty {
                 EmptyDictionary()
                     .padding(.top, 28)
@@ -71,10 +73,10 @@ private struct WordList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Color.clear.frame(width: 24, height: 0)
                 }
-                .font(.geist(12.5, .medium))
+                .font(.geist(12))
                 .foregroundStyle(Theme.tertiaryText)
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
+                .padding(.horizontal, 14)
+                .padding(.top, 18)
                 .padding(.bottom, 8)
                 LazyVStack(spacing: 0) {
                     ForEach(Array(model.shown.enumerated()), id: \.element.id) { index, word in
@@ -84,8 +86,7 @@ private struct WordList: View {
                         WordRow(word: word) { model.remove(word) }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 14)
                 .tile()
             }
         }
@@ -101,7 +102,7 @@ private struct WordRow: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(word.term)
-                .font(.geist(15, .medium))
+                .font(.geist(13.5, .medium))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Group {
@@ -115,7 +116,7 @@ private struct WordRow: View {
                     Text("In settings.json")
                 }
             }
-            .font(.geist(13.5))
+            .font(.geist(13))
             .foregroundStyle(Theme.tertiaryText)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -127,7 +128,7 @@ private struct WordRow: View {
             .help("Forget \(word.term)")
             .accessibilityLabel("Forget \(word.term)")
         }
-        .frame(height: 50)
+        .frame(height: 42)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }
@@ -137,17 +138,17 @@ private struct EmptyDictionary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("No words yet")
-                .heading(18)
+                .heading(15)
             Text(
                 "Dictate with fn twice, then fix a name or term it got wrong in the text. A minute later it is here, and dictation spells it your way from then on. You can also add words yourself."
             )
-            .font(.geist(14.5))
-            .lineSpacing(5)
+            .font(.geist(13.5))
+            .lineSpacing(4)
             .foregroundStyle(Theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 520, alignment: .leading)
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tile()
     }
@@ -161,7 +162,7 @@ private struct AddWord: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Spell it exactly like this")
-                .font(.geist(13, .semibold))
+                .font(.geist(13, .medium))
             TextField("A name or term, e.g. Kestrelmoor", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .font(.geist(13))
@@ -173,7 +174,7 @@ private struct AddWord: View {
                     .foregroundStyle(Theme.tertiaryText)
                 Spacer()
                 Button("Add", action: add)
-                    .buttonStyle(PillButtonStyle(kind: .ink, small: true))
+                    .buttonStyle(FilledButtonStyle(small: true))
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                     .keyboardShortcut(.defaultAction)
             }
@@ -205,7 +206,6 @@ private struct DictationOptions: View {
                         .padding(.leading, 2)
                 }
             }
-            .padding(.top, 2)
             VStack(spacing: 0) {
                 OptionSwitch(
                     title: "Tidy up with Claude",
@@ -254,7 +254,7 @@ private struct DictationOptions: View {
                     isOn: dictation.enabled
                 ) { store.set($0, at: "dictation.enabled") }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 14)
             .tile()
             if let message = store.message {
                 Text(message)
@@ -278,11 +278,11 @@ struct OptionSwitch: View {
         Toggle(isOn: Binding(get: { isOn }, set: { set($0) })) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.geist(14, .medium))
+                    .font(.geist(13.5, .medium))
                     .foregroundStyle(Theme.text)
                 if let detail {
                     Text(detail)
-                        .font(.geist(12.5))
+                        .font(.geist(12))
                         .lineSpacing(2)
                         .foregroundStyle(Theme.tertiaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -290,7 +290,7 @@ struct OptionSwitch: View {
             }
         }
         .toggleStyle(SwitchStyle())
-        .padding(.vertical, 13)
+        .padding(.vertical, 11)
         .accessibilityLabel(title)
         .accessibilityHint(detail ?? "")
     }
@@ -307,10 +307,10 @@ struct OptionMenu<Content: View>: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.geist(14, .medium))
+                    .font(.geist(13.5, .medium))
                 if let detail {
                     Text(detail)
-                        .font(.geist(12.5))
+                        .font(.geist(12))
                         .foregroundStyle(Theme.tertiaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -319,6 +319,6 @@ struct OptionMenu<Content: View>: View {
             SelectMenu(title: value, label: title, content: content)
                 .fixedSize()
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
     }
 }

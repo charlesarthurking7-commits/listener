@@ -61,6 +61,18 @@ final class CallTypeLibraryTests {
         #expect(library.load("Work call").context.documents.map(\.text) == ["## The late fills\nGood for: incidents"])
     }
 
+    @Test func aBriefOrStoriesFileStillOnlyItsNoteIsNotCountedAsAFile() throws {
+        try library.createIfMissing()
+        let brief = try library.createBriefIfMissing(for: "Work call")
+        try library.createStoriesIfMissing(for: "Work call")
+        #expect(library.documentFiles(of: "Work call").count == 2)
+        #expect(library.documentCount(of: "Work call") == 0)
+
+        try write("With Hannah at Kestrelmoor, about the late fills.", to: brief)
+        try write("Restart the bridge.", to: library.folder(for: "Work call").appendingPathComponent("Runbook.txt"))
+        #expect(library.documentCount(of: "Work call") == 2)
+    }
+
     @Test func emptyAndUnreadableFilesAreShownButNotSent() throws {
         try library.createBriefIfMissing(for: "Work call")
         try write("scan", to: library.folder(for: "Work call").appendingPathComponent("scan.pdf"))

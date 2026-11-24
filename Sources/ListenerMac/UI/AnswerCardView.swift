@@ -2,8 +2,8 @@ import ListenerCore
 import SwiftUI
 
 /// The suggested answer: tier, model and time to the first word as quiet metadata, then
-/// the words in a large size, with notes meant only for the user set apart. Long
-/// answers scroll inside the card.
+/// the words in a large size, with notes meant only for the user and any code set
+/// apart. Long answers scroll inside the card.
 struct AnswerCardView: View {
     let model: CallModel
     let maxTextHeight: CGFloat
@@ -21,7 +21,10 @@ struct AnswerCardView: View {
                 AnswerHeader(card: card, model: model)
                     .frame(height: Self.headerHeight)
                 AnswerContent(card: card, blocks: model.answerBlocks, maxTextHeight: maxTextHeight) {
-                    model.ask(card.tier)
+                    model.ask(AnswerKind(card))
+                }
+                if let solution = model.waitingSolution {
+                    WaitingSolution(solution: solution, model: model)
                 }
             }
             .padding(.leading, 14)
@@ -29,7 +32,7 @@ struct AnswerCardView: View {
             .padding(.top, Self.topPadding)
             .padding(.bottom, Self.bottomPadding)
             .panel(stroke: border(card), lineWidth: 1)
-            .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+            .shadow(color: .black.opacity(0.1), radius: 10, y: 4)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(card.tier == .recap ? "Recap so far" : "Suggested answer")
         }
@@ -48,31 +51,47 @@ private struct AnswerHeader: View {
     let model: CallModel
     @State private var copied = false
 
+    private var kind: AnswerKind { AnswerKind(card) }
+
     var body: some View {
         HStack(spacing: 8) {
-            TierBadge(tier: card.tier)
-            HStack(spacing: 6) {
-                Text(DisplayFormat.modelName(card.model))
-                    .help(card.model)
-                if let detail {
-                    Text("·")
-                        .foregroundStyle(Theme.tertiaryText)
-                    Text(detail)
-                        .monospacedDigit()
-                }
+            KindBadge(kind: kind)
+            // With the arrows showing, a narrow window has room for the time alone.
+            ViewThatFits(in: .horizontal) {
+                meta(showsModel: true)
+                meta(showsModel: detail == nil)
             }
             .font(Theme.metaFont)
             .foregroundStyle(Theme.tertiaryText)
             .lineLimit(1)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
+            if let position = model.answerPosition, position.count > 1 {
+                AnswerStepper(position: position, model: model)
+            }
             trailing
             Button(action: model.dismissAnswer) {
                 Image(systemName: "xmark")
             }
             .buttonStyle(IconButtonStyle(size: 24))
             .help(card.isActive ? "Stop and dismiss" : "Dismiss")
-            .accessibilityLabel("\(card.isActive ? "Stop and dismiss" : "Dismiss") the \(card.tier.noun)")
+            .accessibilityLabel("\(card.isActive ? "Stop and dismiss" : "Dismiss") the \(kind.noun)")
+        }
+    }
+
+    private func meta(showsModel: Bool) -> some View {
+        HStack(spacing: 6) {
+            if showsModel {
+                Text(DisplayFormat.modelName(card.model))
+                    .help(card.model)
+            }
+            if let detail {
+                if showsModel {
+                    Text("·")
+                }
+                Text(detail)
+                    .monospacedDigit()
+            }
         }
     }
 
@@ -94,17 +113,17 @@ private struct AnswerHeader: View {
             EmptyView()
         case .failed:
             Button {
-                model.ask(card.tier)
+                model.ask(kind)
             } label: {
                 Label("Try Again", systemImage: "arrow.clockwise")
             }
             .buttonStyle(SoftButtonStyle(small: true))
-            .accessibilityLabel("Try the \(card.tier.noun) again")
+            .accessibilityLabel("Try the \(kind.noun) again")
         case .streaming, .finished:
             if copied {
                 Label("Copied", systemImage: "checkmark")
                     .labelStyle(CompactLabelStyle(spacing: 4))
-                    .font(.geist(11.5, .semibold))
+                    .font(.geist(11.5, .medium))
                     .foregroundStyle(Theme.ready)
                     .padding(.trailing, 4)
                     .transition(.opacity)
@@ -116,8 +135,8 @@ private struct AnswerHeader: View {
                 }
                 .buttonStyle(IconButtonStyle(size: 24))
                 .disabled(card.status != .finished || !model.canCopyAnswer)
-                .help("Copy the \(card.tier.noun), without the notes for you")
-                .accessibilityLabel("Copy the \(card.tier.noun)")
+                .help(model.copiesCode ? "Copy the code" : "Copy the \(kind.noun), without the notes for you")
+                .accessibilityLabel(model.copiesCode ? "Copy the code" : "Copy the \(kind.noun)")
             }
         }
     }
@@ -138,6 +157,87 @@ private struct AnswerHeader: View {
     }
 }
 
+/// The solution written behind the card: on its way, then ready to look at. Pressing it
+/// puts the solution on the card.
+private struct WaitingSolution: View {
+    let solution: AnswerCard
+    let model: CallModel
+
+    var body: some View {
+        Button(action: model.showWaitingSolution) {
+            HStack(spacing: 7) {
+                Image(systemName: AnswerKind.solution.symbol)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isReady ? Theme.accentText : Theme.tertiaryText)
+                Text(label)
+                    .font(.geist(12, .medium))
+                    .foregroundStyle(isReady ? Theme.text : Theme.secondaryText)
+                Spacer(minLength: 4)
+                if isReady {
+                    Text("Show")
+                        .font(.geist(11.5, .medium))
+                        .foregroundStyle(Theme.accentText)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(
+                isReady ? Theme.accentTint : Theme.hover, in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 6)
+        .padding(.top, 2)
+        .help("Show the solution")
+        .accessibilityLabel(label)
+        .accessibilityHint("Shows the solution")
+    }
+
+    private var isReady: Bool { solution.status == .finished }
+
+    private var label: String {
+        switch solution.status {
+        case .waiting, .streaming: "Writing the solution…"
+        case .finished: "Solution ready"
+        case .failed: "The solution failed"
+        }
+    }
+}
+
+/// Steps through the call's answers: a new answer takes the card's place, and the one
+/// before it is a press away.
+private struct AnswerStepper: View {
+    let position: AnswerPosition
+    let model: CallModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            arrow("chevron.left", .previousAnswer, back: true)
+                .disabled(!position.hasEarlier)
+            Text("\(position.number)/\(position.count)")
+                .font(Theme.metaFont)
+                .monospacedDigit()
+                .foregroundStyle(Theme.tertiaryText)
+                .accessibilityLabel("Answer \(position.number) of \(position.count)")
+            arrow("chevron.right", .nextAnswer, back: false)
+                .disabled(!position.hasLater)
+        }
+    }
+
+    private func arrow(_ symbol: String, _ action: HotkeyAction, back: Bool) -> some View {
+        let hotkey = model.activeHotkeys[action]?.displayString
+        return Button {
+            model.stepAnswer(back: back)
+        } label: {
+            Image(systemName: symbol)
+        }
+        .buttonStyle(IconButtonStyle(size: 22))
+        .help(hotkey.map { "\(action.title): \($0)" } ?? action.title)
+        .accessibilityLabel(action.title)
+    }
+}
+
 private struct AnswerContent: View {
     let card: AnswerCard
     let blocks: [AnswerBlock]
@@ -152,7 +252,7 @@ private struct AnswerContent: View {
                 .padding(.top, 6)
                 .padding(.trailing, 8)
                 .padding(.bottom, 4)
-                .accessibilityLabel(card.tier == .deep ? "Thinking" : "Writing the \(card.tier.noun)")
+                .accessibilityLabel(card.tier == .deep ? "Thinking" : "Writing the \(AnswerKind(card).noun)")
         case .streaming, .finished:
             AnswerText(blocks: blocks, maxHeight: maxTextHeight)
         case .failed(let message):
@@ -288,12 +388,14 @@ private struct AnswerBlockView: View, Equatable {
                 words
             }
         case .note:
-            NoteAside(text: block.text)
+            NoteAside(spans: block.spans)
+        case .code:
+            CodeBlock(code: block.text)
         }
     }
 
     private var words: some View {
-        Text(Self.styled(block.spans))
+        Text(Self.styled(block.spans, codeSize: Theme.answerSize - 2))
             .font(Theme.answerFont)
             .foregroundStyle(Theme.text)
             .tracking(-0.15)
@@ -302,7 +404,9 @@ private struct AnswerBlockView: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private static func styled(_ spans: [AnswerSpan]) -> AttributedString {
+    /// The spans as one text. Code keeps its own font, a little smaller than the words
+    /// around it since a fixed width runs wide.
+    static func styled(_ spans: [AnswerSpan], codeSize: CGFloat) -> AttributedString {
         var text = AttributedString()
         for span in spans {
             var run = AttributedString(span.text)
@@ -313,7 +417,10 @@ private struct AnswerBlockView: View, Equatable {
                 run[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .geist(Theme.answerSize, .semibold)
             case .note:
                 run[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .geist(15)
-                run[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Theme.noteLabel
+                run[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = Theme.amber
+            case .code:
+                run[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .geistMono(codeSize)
+                run[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self] = Theme.selection
             }
             text += run
         }
@@ -324,12 +431,14 @@ private struct AnswerBlockView: View, Equatable {
 /// A line in [square brackets]: for the user's eyes only, so it reads as an aside and
 /// never as part of what to say.
 private struct NoteAside: View {
-    let text: String
+    let spans: [AnswerSpan]
+
+    private var text: String { spans.map(\.text).joined() }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             SectionLabel("For you", tint: Theme.amber)
-            Text(text)
+            Text(styled)
                 .font(.geist(13))
                 .lineSpacing(2.5)
                 .foregroundStyle(Theme.proseText)
@@ -339,8 +448,21 @@ private struct NoteAside: View {
         .padding(.horizontal, 11)
         .padding(.top, 8)
         .padding(.bottom, 9)
-        .panel(Theme.noteFill, radius: 9, stroke: Theme.noteBorder)
+        .panel(Theme.noteFill, radius: 8, stroke: Theme.noteBorder)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Note for you, not to say: \(text)")
+    }
+
+    /// The note's own words keep the note's look; only the code it quotes is restyled.
+    private var styled: AttributedString {
+        var text = AttributedString()
+        for span in spans {
+            var run = AttributedString(span.text)
+            if span.style == .code {
+                run[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .geistMono(12)
+            }
+            text += run
+        }
+        return text
     }
 }

@@ -10,13 +10,36 @@ struct MessagesRequest: Encodable {
         var cacheControl: CacheControl?
     }
 
+    struct ImageBlock: Encodable {
+        struct Source: Encodable {
+            var type = "base64"
+            var mediaType: String
+            var data: String
+        }
+
+        var type = "image"
+        var source: Source
+    }
+
+    enum ContentBlock: Encodable {
+        case text(TextBlock)
+        case image(ImageBlock)
+
+        func encode(to encoder: any Encoder) throws {
+            switch self {
+            case .text(let block): try block.encode(to: encoder)
+            case .image(let block): try block.encode(to: encoder)
+            }
+        }
+    }
+
     struct CacheControl: Encodable {
         var type = "ephemeral"
     }
 
     struct Message: Encodable {
         var role: String
-        var content: [TextBlock]
+        var content: [ContentBlock]
     }
 
     struct Thinking: Encodable {
@@ -50,9 +73,16 @@ struct MessagesRequest: Encodable {
             system = [TextBlock(text: request.system, cacheControl: request.cacheSystem ? CacheControl() : nil)]
         }
         // The API rejects empty and whitespace-only text blocks.
-        let content = request.user
-            .filter { !$0.text.allSatisfy(\.isWhitespace) }
-            .map { TextBlock(text: $0.text, cacheControl: $0.cacheBreakpoint ? CacheControl() : nil) }
+        let content = request.user.compactMap { block -> ContentBlock? in
+            if let image = block.image {
+                let source = ImageBlock.Source(mediaType: image.mediaType, data: image.data.base64EncodedString())
+                return .image(ImageBlock(source: source))
+            }
+            if block.text.allSatisfy(\.isWhitespace) {
+                return nil
+            }
+            return .text(TextBlock(text: block.text, cacheControl: block.cacheBreakpoint ? CacheControl() : nil))
+        }
         messages = [Message(role: "user", content: content)]
         self.thinking = thinking.map { Thinking(type: $0.rawValue) }
         if !settings.effort.isEmpty {

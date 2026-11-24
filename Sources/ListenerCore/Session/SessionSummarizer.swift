@@ -21,15 +21,18 @@ public enum SessionSummarizer {
 
     /// Streams the summary request for `turns` to the end. `startedAt` and `duration`
     /// (seconds) date the notes; without them the call is taken to have just ended.
+    /// An imported `recording` gets notes on what it covers, in place of a call's.
     public static func generate(
         turns: [Turn], settings: Settings, call: CallContext = .none, model: any LanguageModelProvider,
-        startedAt: Date? = nil, duration: Double? = nil
+        startedAt: Date? = nil, duration: Double? = nil, recording: SessionRecord.Recording? = nil
     ) async throws -> Summary {
         guard !turns.isEmpty else {
             throw SessionSummarizerError.emptyTranscript
         }
         let request = PromptBuilder(answers: settings.answers, call: call)
-            .summaryRequest(turns: turns, settings: settings.summary, startedAt: startedAt, duration: duration)
+            .summaryRequest(
+                turns: turns, settings: settings.summary, startedAt: startedAt, duration: duration,
+                recording: recording)
         var markdown = ""
         var usage: TokenUsage?
         var stopReason: String?
@@ -62,7 +65,7 @@ public enum SessionSummarizer {
             turns: SessionStore.readTurns(in: directory), settings: settings,
             call: SessionStore.readCall(in: directory), model: model,
             startedAt: saved?.startedAt ?? SessionStore.startDate(fromDirectoryName: directory.lastPathComponent),
-            duration: saved?.duration)
+            duration: saved?.duration, recording: saved?.recording)
         let url = try SessionStore.writeSummary(summary.markdown, in: directory)
 
         if var record = saved {
