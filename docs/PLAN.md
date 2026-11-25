@@ -334,7 +334,14 @@ talk from YouTube (59:47):
   unbroken talk reads as paragraphs (161 for the talk). Two things in the timings had
   to be allowed for: a full stop is often only heard when the next sentence starts, so
   it says nothing about when its word ended, and a space can arrive as a piece of its
-  own, as before "£".
+  own, as before "£". A long file is recognised a stretch at a time, and a word where
+  two stretches join can come out twice ("money money"): when the two copies overlap in
+  time, which a word said twice cannot, one is dropped. That caught 15 across three
+  real videos; a copy that only abuts the first is left, as it reads like "very, very".
+- **Times the notes can copy.** The notes give each point its time. Shown the calls'
+  transcript format, where minutes count on past the hour, Claude wrote "66:32" for
+  what the app shows as "1:06:32", so a recording's lines are given to it with the
+  app's own clock and it copies that.
 - **Audio is deleted.** Each import works in `$TMPDIR/Listener/imports/<id>/`, which is
   deleted when the import ends, however it ends. A link's download, the mono copy and
   FluidAudio's own raw copy (230 MB for the hour, written to `$TMPDIR` itself) all go.

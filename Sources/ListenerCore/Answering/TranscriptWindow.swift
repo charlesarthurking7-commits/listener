@@ -41,7 +41,11 @@ public struct TranscriptWindow: Sendable, Equatable {
     /// current models will cache.
     static let blockTokens = 512
 
-    public init(turns: [Turn], budgetTokens: Int, hardCapTokens: Int) {
+    /// `line` renders a turn: a call's way unless told otherwise.
+    public init(
+        turns: [Turn], budgetTokens: Int, hardCapTokens: Int,
+        line: (Turn) -> String = TranscriptWindow.line(for:)
+    ) {
         let budget = max(1, min(budgetTokens, hardCapTokens))
         let step = max(1, budget / 4)
         let blocksPerStep = max(1, (step + Self.blockTokens - 1) / Self.blockTokens)
@@ -56,7 +60,7 @@ public struct TranscriptWindow: Sendable, Equatable {
         }
 
         let start = Self.start(offsets: offsets, total: total, budget: budget, step: step)
-        var lines = turns[start...].map { Self.line(for: $0) }
+        var lines = turns[start...].map(line)
         var tokens = total - (offsets.isEmpty ? 0 : offsets[start])
         if lines.count == 1, tokens > hardCapTokens, let last = turns.last {
             // A single turn longer than the hard cap, e.g. a long monologue: keep its end.
@@ -85,6 +89,13 @@ public struct TranscriptWindow: Sendable, Equatable {
     /// One transcript line, newline included.
     public static func line(for turn: Turn) -> String {
         "\(span(turn)) \(turn.speaker.rawValue): \(flatten(turn.text))\n"
+    }
+
+    /// One line of an imported recording, newline included: when it starts, as the app
+    /// shows the time ("4:05", "1:15:10"), and what was said. Nobody is told apart in a
+    /// recording, so there is no speaker to name.
+    public static func recordingLine(for turn: Turn) -> String {
+        "[\(DisplayFormat.clock(turn.start))] \(flatten(turn.text))\n"
     }
 
     /// Tokens of `line(for:)`. Counts the raw text, which is never shorter than the

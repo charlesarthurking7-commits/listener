@@ -44,6 +44,32 @@ struct RecordingTurnsTests {
         #expect(turns[0].end == 9.3)
     }
 
+    @Test func aWordHeardTwiceWhereStretchesJoinIsKeptOnce() {
+        // The second "money" starts before the first has ended: one word, heard twice.
+        let turns = RecordingTurns.turns(from: [
+            TimedToken(text: " conditional", start: 320.88, end: 321.36),
+            TimedToken(text: " m", start: 321.36, end: 321.44),
+            TimedToken(text: "oney", start: 321.44, end: 321.84),
+            TimedToken(text: " m", start: 321.68, end: 321.76),
+            TimedToken(text: "oney", start: 321.76, end: 321.92),
+            TimedToken(text: ",", start: 321.92, end: 322.08),
+            TimedToken(text: " Softbank", start: 322.08, end: 322.88),
+        ])
+
+        #expect(turns.map(\.text) == ["conditional money, Softbank"])
+    }
+
+    @Test func aWordSaidTwiceIsKeptTwice() {
+        let turns = RecordingTurns.turns(from: [
+            TimedToken(text: " very,", start: 10, end: 10.3),
+            TimedToken(text: " very", start: 10.38, end: 10.7),
+            TimedToken(text: " many", start: 10.7, end: 11.0),
+            TimedToken(text: " many", start: 11.0, end: 11.3),
+        ])
+
+        #expect(turns.map(\.text) == ["very, very many many"])
+    }
+
     @Test func aLongPauseStartsANewTurn() {
         let turns = RecordingTurns.turns(from: words("so that is the plan", from: 2) + words("moving on", from: 6.5))
 

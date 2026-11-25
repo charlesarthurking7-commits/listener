@@ -58,7 +58,9 @@ struct RecordingImporterTests {
         let request = try #require(model.requests.first)
         #expect(request.system == PromptBuilder.recordingSummarySystemPrompt)
         #expect(request.userText.contains("Title: Team offsite\nSource: Team offsite.mov\nDate line: Imported "))
-        #expect(request.userText.contains("Them: Welcome to the offsite."))
+        // Each line is timed the way the app shows it, with nobody named.
+        #expect(request.userText.contains("[0:01] Welcome to the offsite.\n[0:04] First, the budget.\n"))
+        #expect(!request.userText.contains("Them"))
 
         // The audio taken out of the video is gone, and the video is as it was.
         #expect(bench.tools.folders.all.count == 1)

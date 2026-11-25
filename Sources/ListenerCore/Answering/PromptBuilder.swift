@@ -164,7 +164,8 @@ public struct PromptBuilder: Sendable {
         let length = duration ?? turns.last?.end ?? 0
         let start = startedAt ?? Date().addingTimeInterval(-length)
         let window = TranscriptWindow(
-            turns: turns, budgetTokens: maxTranscriptTokens, hardCapTokens: maxTranscriptTokens)
+            turns: turns, budgetTokens: maxTranscriptTokens, hardCapTokens: maxTranscriptTokens,
+            line: recording == nil ? TranscriptWindow.line(for:) : TranscriptWindow.recordingLine(for:))
 
         let dateLine = Self.summaryDateLine(startedAt: start, duration: length, timeZone: timeZone)
         var text = "Date line: \(dateLine)\n\n"
@@ -590,9 +591,9 @@ extension PromptBuilder {
     static let recordingSummarySystemPrompt = """
         You write the notes for a recording the user imported and wants the content of without sitting \
         through it: a video, a podcast, a talk, or a meeting they were not in. The transcript comes from \
-        speech recognition of the recording alone, so every line is labelled "Them" whoever is speaking, \
-        and there may be several speakers. Tell them apart from what is said where it matters, and name a \
-        speaker only when the recording does. Each line shows when it was said, from start to end. Expect \
+        speech recognition of the recording alone, so nothing says who is speaking, and there may be \
+        several speakers, even within one line. Tell them apart from what is said where it matters, and \
+        name a speaker only when the recording does. Each line starts with the time it was said. Expect \
         misheard words, most of all in names and terms, and read through obvious errors.
 
         Write Markdown in British English, in exactly this structure:
@@ -606,9 +607,8 @@ extension PromptBuilder {
         ## Main points
         The points made, in the order they come up, one bullet each: at most twelve, however long the \
         recording, and fewer for a short one. Say what was said or argued, not just the topic. End each \
-        bullet with the time the point starts, in brackets and without a leading zero, for example \
-        "(4:05)" or "(14:05)". Past an hour the transcript counts minutes on, as in [75:10]: write that as \
-        "(1:15:10)".
+        bullet with the time the point starts, in brackets, copied as the transcript writes it, for \
+        example "(4:05)" or "(1:15:10)".
 
         ## Claims and numbers
         What is worth keeping or checking: figures, amounts, dates, names, predictions, and anything \

@@ -167,9 +167,11 @@ private struct RecordingSource: View {
     let source: String
 
     var body: some View {
-        if let link = URL(string: source), link.scheme?.hasPrefix("http") == true {
+        if let saved = URL(string: source), saved.scheme?.hasPrefix("http") == true {
+            // Recordings saved before links were tidied still hold the site's tracking codes.
+            let link = ImportSource.withoutTrackingCodes(saved)
             Link(destination: link) {
-                Label(source, systemImage: "link")
+                Label(link.absoluteString, systemImage: "link")
                     .labelStyle(CompactLabelStyle(spacing: 5))
                     .lineLimit(1)
                     .truncationMode(.middle)

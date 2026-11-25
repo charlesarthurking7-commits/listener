@@ -50,7 +50,7 @@ public enum RecordingTurns {
             current = []
         }
 
-        for word in words(from: tokens) {
+        for word in withoutSeamCopies(words(from: tokens)) {
             if let first = current.first, let last = current.last {
                 let pause = word.start - last.end
                 let length = last.end - first.start
@@ -70,12 +70,36 @@ public enum RecordingTurns {
         var start: Double
         var end: Double
 
+        /// The word without its punctuation or capitals, for telling a copy of it.
+        var letters: String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+
         var endsSentence: Bool {
             guard let last = text.last(where: { !"\"'\u{201D}\u{2019})".contains($0) }) else {
                 return false
             }
             return ".?!".contains(last)
         }
+    }
+
+    /// A long recording is recognised a stretch at a time, and a word where two
+    /// stretches join can be heard in both. The two copies then overlap in time, which a
+    /// word said twice never does, so the second is dropped and "very, very" is left alone.
+    private static func withoutSeamCopies(_ words: [Word]) -> [Word] {
+        var kept: [Word] = []
+        for word in words {
+            guard let last = kept.last, word.start < last.end - 0.01, !word.letters.isEmpty,
+                word.letters == last.letters
+            else {
+                kept.append(word)
+                continue
+            }
+            // The copy with the punctuation is the one that saw what came next.
+            if word.text.count > last.text.count {
+                kept[kept.count - 1].text = word.text
+            }
+            kept[kept.count - 1].end = max(last.end, word.end)
+        }
+        return kept
     }
 
     /// Joins the pieces of each word. A piece with no space in front carries on the word

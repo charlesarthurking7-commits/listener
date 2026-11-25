@@ -56,7 +56,7 @@ public enum ImportSource: Sendable, Equatable {
         case .file(let file):
             return file.deletingPathExtension().lastPathComponent
         case .link(let link):
-            let text = link.absoluteString
+            let text = Self.withoutTrackingCodes(link).absoluteString
             return String(text.dropFirst((link.scheme?.count ?? 0) + 3).trimmingPrefix("www."))
         }
     }
@@ -65,7 +65,25 @@ public enum ImportSource: Sendable, Equatable {
     public var origin: String {
         switch self {
         case .file(let file): file.lastPathComponent
-        case .link(let link): link.absoluteString
+        case .link(let link): Self.withoutTrackingCodes(link).absoluteString
         }
+    }
+
+    /// What sites add to a link when it is copied, to see where a visit came from. They
+    /// say nothing about which video it is.
+    private static let trackingCodes: Set<String> = ["pp", "si", "feature", "fbclid", "gclid"]
+
+    /// `link` as it is worth showing and keeping: without tracking codes.
+    public static func withoutTrackingCodes(_ link: URL) -> URL {
+        guard var parts = URLComponents(url: link, resolvingAgainstBaseURL: false), let items = parts.queryItems
+        else {
+            return link
+        }
+        let kept = items.filter { !trackingCodes.contains($0.name) && !$0.name.hasPrefix("utm_") }
+        guard kept.count < items.count else {
+            return link
+        }
+        parts.queryItems = kept.isEmpty ? nil : kept
+        return parts.url ?? link
     }
 }

@@ -37,6 +37,21 @@ struct ImportSourceTests {
         #expect(throws: ImportError.isAFolder(home.lastPathComponent)) { try ImportSource(home) }
     }
 
+    @Test func trackingCodesAreLeftOutOfWhatIsKept() throws {
+        let pasted = "https://www.youtube.com/watch?v=UExgCSJdIn4&pp=ugUHEgVlbi1VU9IH%3D%3D&t=90"
+        let copied = try ImportSource(pasted)
+        #expect(copied.origin == "https://www.youtube.com/watch?v=UExgCSJdIn4&t=90")
+        #expect(copied.name == "youtube.com/watch?v=UExgCSJdIn4&t=90")
+        // The link itself is fetched as it was given.
+        #expect(copied == .link(URL(string: pasted)!))
+
+        #expect(try ImportSource("https://youtu.be/abc123?si=Xy_z").origin == "https://youtu.be/abc123")
+        #expect(
+            try ImportSource("https://example.com/talk?utm_source=news&id=7&utm_medium=email").origin
+                == "https://example.com/talk?id=7")
+        #expect(try ImportSource("https://example.com/talk?id=7").origin == "https://example.com/talk?id=7")
+    }
+
     @Test func aDroppedLinkIsALink() throws {
         let link = URL(string: "https://example.com/talk")!
         #expect(try ImportSource(link) == .link(link))
