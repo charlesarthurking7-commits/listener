@@ -17,7 +17,7 @@ public struct SavedSession: Sendable, Equatable {
 ///   loses at most the turn in progress,
 /// - `answers.jsonl`: one line per answer, appended as each one ends, and again if its
 ///   timing is completed later,
-/// - `session.json`: the SessionRecord, written at start and rewritten at the end,
+/// - `session.json`: the SessionRecord, written at start, every 30 s and at the end,
 /// - `summary.md`: the post-call summary,
 /// - `me.wav`, `them.wav`: the 16 kHz audio, only when `StorageSettings.saveAudio` is on.
 ///

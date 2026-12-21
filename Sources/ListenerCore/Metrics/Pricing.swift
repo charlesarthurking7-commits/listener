@@ -29,7 +29,7 @@ public struct PriceTable: Sendable, Codable, Equatable {
                 longPromptInput: 0.50, longPromptOutput: 2.50,
                 longPromptCacheRead: 0.05, longPromptCacheWrite: 0.625
             ),
-            "claude-sonnet-5-5": ModelPrice(input: 2.00, output: 10.00, cacheRead: 0.20, cacheWrite: 2.50),
+            "claude-sonnet-5-5": ModelPrice(input: 2.00, output: 10.00, cacheRead: 0.10, cacheWrite: 2.50),
             "claude-opus-5-5": ModelPrice(input: 4.00, output: 20.00, cacheRead: 0.20, cacheWrite: 5.00),
         ],
         speechPerMinute: [

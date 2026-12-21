@@ -58,6 +58,39 @@ struct VideoDownloadTests {
                 == "yt-dlp could not fetch the video (it stopped with code 2).")
     }
 
+    @Test(arguments: [
+        "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+        "ERROR: [youtube] abc123: Requested format is not available. Use --list-formats for a list",
+        "ERROR: [youtube] abc123: Unable to extract title; please report this issue on  https://github.com/yt-dlp "
+            + "Confirm you are on the latest version using  yt-dlp -U",
+    ])
+    func suggestsUpdatingAnOldTool(error: String) {
+        #expect(
+            hint(error, version: "2026.10.26\n")
+                == "Your yt-dlp is 7 weeks old, which may be why. Update it with: brew upgrade yt-dlp")
+        // A nightly build's version has the time after the date.
+        #expect(hint(error, version: "2026.10.26.232934") != nil)
+        #expect(hint(error, version: "2026.12.12") == nil)
+        #expect(hint(error, version: "unknown") == nil)
+    }
+
+    @Test(arguments: [
+        "ERROR: [youtube] abc123: Private video. Sign in if you've been granted access to this video",
+        "ERROR: [generic] gone: Unable to download webpage: HTTP Error 404: Not Found",
+        "WARNING: [youtube] HTTP Error 403: Forbidden. Retrying\nERROR: [youtube] abc123: Video unavailable",
+        "",
+    ])
+    func doesNotSuggestUpdatingWhenItWouldNotHelp(errorOutput: String) {
+        #expect(hint(errorOutput, version: "2026.10.26") == nil)
+    }
+
+    /// The hint on 16 December 2026.
+    private func hint(_ errorOutput: String, version: String) -> String? {
+        let noon = DateComponents(year: 2026, month: 12, day: 16, hour: 12)
+        let today = Calendar(identifier: .gregorian).date(from: noon)!
+        return VideoDownload.updateHint(errorOutput: errorOutput, version: version, now: today)
+    }
+
     private func value(after option: String, in arguments: [String]) -> String? {
         arguments.firstIndex(of: option).map { arguments[$0 + 1] }
     }

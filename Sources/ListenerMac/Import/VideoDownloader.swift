@@ -74,8 +74,11 @@ enum VideoDownloader {
             }
             try Task.checkCancellation()
             guard process.terminationStatus == 0 else {
-                throw VideoDownloadFailure(
-                    description: VideoDownload.failure(errorOutput: errorOutput, exitCode: process.terminationStatus))
+                let reason = VideoDownload.failure(errorOutput: errorOutput, exitCode: process.terminationStatus)
+                let hint = await version(of: tool).flatMap {
+                    VideoDownload.updateHint(errorOutput: errorOutput, version: $0)
+                }
+                throw VideoDownloadFailure(description: [reason, hint].compactMap(\.self).joined(separator: " "))
             }
             guard let file, FileManager.default.fileExists(atPath: file.path) else {
                 throw VideoDownloadFailure(description: "yt-dlp finished without saving the video's audio.")
@@ -84,6 +87,20 @@ enum VideoDownloader {
         } onCancel: {
             stop(process)
         }
+    }
+
+    private static func version(of tool: URL) async -> String? {
+        let process = Process()
+        process.executableURL = tool
+        process.arguments = ["--ignore-config", "--version"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let output = Pipe()
+        process.standardOutput = output
+        guard (try? process.run()) != nil else {
+            return nil
+        }
+        return await lines(from: output.fileHandleForReading).first { _ in true }
     }
 
     /// The lines written to a pipe, each as soon as it is there. `FileHandle.bytes`

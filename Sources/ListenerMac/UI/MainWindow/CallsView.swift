@@ -183,7 +183,7 @@ private struct ImportRow: View {
                     .font(.geist(12))
                     .foregroundStyle(isFailed ? Theme.danger : Theme.tertiaryText)
                     .monospacedDigit()
-                    .lineLimit(isFailed ? 4 : 1)
+                    .lineLimit(isFailed ? 8 : 1)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button(isFailed ? "Dismiss" : "Cancel", action: remove)

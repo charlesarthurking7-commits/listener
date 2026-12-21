@@ -120,6 +120,15 @@ private struct CallTypeEditor: View {
                     Button("Duplicate", action: model.duplicate)
                     Button("Show in Finder", action: model.revealInFinder)
                     Divider()
+                    if model.hasStories {
+                        Button("Move Stories to Bin", action: model.removeStories)
+                    } else {
+                        Button("Add Stories") {
+                            model.addStories()
+                            editing = model.hasStories ? .stories : nil
+                        }
+                    }
+                    Divider()
                     Button("Move to Bin…", action: model.delete)
                 } label: {
                     Image(systemName: "ellipsis")
@@ -212,15 +221,17 @@ private struct CallTypeEditor: View {
                 ) {
                     editing = .brief
                 }
-                Hairline()
-                    .padding(.leading, 42)
-                NoteRow(
-                    title: "Stories",
-                    detail: noteDetail(
-                        .stories, empty: "Your stories for \u{201C}tell me about a time\u{201D} questions"),
-                    symbol: "book.closed", isEmpty: (model.texts[.stories] ?? "").isEmpty
-                ) {
-                    editing = .stories
+                if model.hasStories {
+                    Hairline()
+                        .padding(.leading, 42)
+                    NoteRow(
+                        title: "Stories",
+                        detail: noteDetail(
+                            .stories, empty: "Your stories for \u{201C}tell me about a time\u{201D} questions"),
+                        symbol: "book.closed", isEmpty: (model.texts[.stories] ?? "").isEmpty
+                    ) {
+                        editing = .stories
+                    }
                 }
                 ForEach(documents) { file in
                     Hairline()

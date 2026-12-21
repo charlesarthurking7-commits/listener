@@ -143,13 +143,14 @@ final class DictationController {
         let recorder = DictationRecorder(
             source: LiveAudioSources.dictationMicrophone(settings: settings.dictation), speech: speech)
         self.recorder = recorder
+        let onLevel: @Sendable (Double) -> Void = { [weak self] dbfs in
+            Task { @MainActor in
+                self?.hear(dbfs, generation: generation)
+            }
+        }
         starting = Task {
             do {
-                let info = try await recorder.start { [weak self] dbfs in
-                    Task { @MainActor in
-                        self?.hear(dbfs, generation: generation)
-                    }
-                }
+                let info = try await recorder.start(onLevel: onLevel)
                 let readyMs = Int((ContinuousClock.now - pressedAt).inSeconds * 1000)
                 Log.dictation.info(
                     "Dictating from \(info.device, privacy: .private), recognizer ready in \(readyMs) ms")
@@ -190,6 +191,7 @@ final class DictationController {
         let readMs = Int((ContinuousClock.now - stoppedAt).inSeconds * 1000)
         Log.dictation.debug("Read the cursor's surroundings in \(readMs) ms")
         let (starting, settings) = (starting, settings)
+        let onCorrections: ([CorrectionFinder.Correction]) -> Void = { [weak self] in self?.learn($0) }
         work = Task {
             await starting?.value
             let heard = await recorder.finish()
@@ -234,9 +236,7 @@ final class DictationController {
             case .pasted:
                 finish(generation)
                 if settings.dictation.learnWords, let field = destination.field, let cursor = destination.cursor {
-                    watcher.watch(field, at: cursor, typed: paste.text) { [weak self] corrections in
-                        self?.learn(corrections)
-                    }
+                    watcher.watch(field, at: cursor, typed: paste.text, onCorrections: onCorrections)
                 }
             case .copied:
                 show("Copied. Allow Listener in Accessibility to have it pasted for you.")

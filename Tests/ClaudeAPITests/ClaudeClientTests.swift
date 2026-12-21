@@ -17,10 +17,11 @@ struct ClaudeClientTests {
     }
 
     /// Everything the stream produced, and the error it ended with, if any.
-    func run(_ client: ClaudeClient) async -> (events: [ModelEvent], error: (any Error)?) {
+    func run(_ client: ClaudeClient, request: ModelRequest? = nil) async -> (events: [ModelEvent], error: (any Error)?)
+    {
         var events: [ModelEvent] = []
         do {
-            for try await event in client.stream(request) {
+            for try await event in client.stream(request ?? self.request) {
                 events.append(event)
             }
             return (events, nil)
@@ -193,6 +194,21 @@ struct ClaudeClientTests {
         #expect(transport.cancelledSends == 2)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func aRequestIsGivenTheTimeItTakesToSend() async {
+        var timing = Self.fastTiming
+        timing.responseTimeout = .milliseconds(50)
+        // So slow a line that this request takes seconds to send, as megabytes do on a real one.
+        timing.slowestUpload = 100
+        let transport = FakeTransport([
+            .slowResponse(after: .milliseconds(200), lines: SSE.answer(["Sent ", "in full."]))
+        ])
+        let (events, error) = await run(client(transport, timing: timing))
+        #expect(error == nil)
+        #expect(text(of: events) == "Sent in full.")
+        #expect(transport.requests.count == 1)
+    }
+
     /// The request as an answer sends it: someone is waiting.
     var urgentRequest: ModelRequest {
         var urgent = request
@@ -258,6 +274,20 @@ struct ClaudeClientTests {
         timing.responseTimeout = .milliseconds(120)
         let transport = FakeTransport([.hang, .hang])
         let (_, error) = await run(client(transport, timing: timing))
+        #expect(error as? ClaudeError == .network("timed out waiting for a response"))
+        // The request and its one retry, each sent once.
+        #expect(transport.requests.count == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aRequestWithAPictureIsNeverSentTwice() async {
+        var timing = Self.fastTiming
+        timing.hedgeAfter = .milliseconds(20)
+        timing.responseTimeout = .milliseconds(120)
+        var pictured = urgentRequest
+        pictured.user.append(PromptBlock(image: PromptImage(data: Data("a screen".utf8), mediaType: "image/jpeg")))
+        let transport = FakeTransport([.hang, .hang])
+        let (_, error) = await run(client(transport, timing: timing), request: pictured)
         #expect(error as? ClaudeError == .network("timed out waiting for a response"))
         // The request and its one retry, each sent once.
         #expect(transport.requests.count == 2)

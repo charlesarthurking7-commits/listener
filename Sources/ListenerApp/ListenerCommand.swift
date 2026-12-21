@@ -135,7 +135,7 @@ struct CallTypeOptions: ParsableArguments {
     @Option(
         name: .customLong("call-type"),
         help: """
-            The kind of call, e.g. Meeting: its instructions and documents go to Claude with every answer. \
+            The kind of call, e.g. "Work call": its instructions and documents go to Claude with every answer. \
             A path to a folder laid out the same way works too.
             """)
     var callType: String?

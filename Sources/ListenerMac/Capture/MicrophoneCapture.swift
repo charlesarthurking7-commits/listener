@@ -12,6 +12,8 @@ import Synchronization
 /// and starts a new one on the current default device, with a converter for its format.
 /// The channel carries silence in between, and while no microphone is present.
 ///
+/// An engine thrown away is not freed there and then: see `release(later:)`.
+///
 /// Mutable state is only touched on `controlQueue`, hence @unchecked Sendable.
 final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
     private let wantsVoiceProcessing: Bool
@@ -30,6 +32,9 @@ final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
     /// Why the restart that is waiting to run was asked for.
     private var pendingRestart: CaptureRestartReason?
     private var lastFailure: String?
+    /// Long enough for the hardware changes around a restart to have been handled:
+    /// AirPods changing mode or a display joining take a few seconds.
+    private static let engineReleaseDelay = DispatchTimeInterval.seconds(10)
 
     /// - Parameter voiceProcessing: turn on Apple's echo cancellation. Only useful when
     ///   the call plays through speakers instead of headphones. If it cannot run with the
@@ -131,6 +136,12 @@ final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
             throw CaptureError.noInputDevice
         }
         let engine = AVAudioEngine()
+        var isStarted = false
+        defer {
+            if !isStarted {
+                Self.release(later: engine)
+            }
+        }
         let input = engine.inputNode
         if device != (try CoreAudioObjects.defaultInputDevice()), let unit = input.audioUnit {
             var id = device
@@ -179,6 +190,7 @@ final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
             engine.stop()
             throw error
         }
+        isStarted = true
         self.engine = engine
         self.device = device
         configurationObserver = observer
@@ -203,6 +215,18 @@ final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
         device = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        Self.release(later: engine)
+    }
+
+    /// Keeps a stopped engine alive a while longer. AVFAudio handles a hardware change on
+    /// a queue of its own, in a block that messages the engine's I/O unit without holding
+    /// on to it, and a restart is most often what follows such a change. Freeing the old
+    /// engine straight away crashed a call on 1 December 2026: the block ran as the unit
+    /// was being torn down.
+    private static func release(later engine: AVAudioEngine) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + engineReleaseDelay) {
+            withExtendedLifetime(engine) {}
+        }
     }
 
     private func inputDevice() throws -> AudioDeviceID? {

@@ -29,9 +29,9 @@ struct CostTrackerTests {
     }
 
     @Test func sonnetHasNoLongPromptRates() {
-        // 1000 x 2.00 + 5000 x 0.20 + 400 x 10.00 = 7000; then 200000 x 2.00 = 400000
+        // 1000 x 2.00 + 5000 x 0.10 + 400 x 10.00 = 6500; then 200000 x 2.00 = 400000
         let cached = TokenUsage(inputTokens: 1_000, outputTokens: 400, cacheReadInputTokens: 5_000)
-        #expect(near(sonnet.cost(of: cached), 0.007))
+        #expect(near(sonnet.cost(of: cached), 0.0065))
         #expect(near(sonnet.cost(of: TokenUsage(inputTokens: 200_000)), 0.4))
     }
 

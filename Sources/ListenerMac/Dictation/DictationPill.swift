@@ -143,7 +143,7 @@ private struct DictationPillView: View {
             .accessibilityLabel("Dictating")
         case .working:
             HStack(spacing: 10) {
-                RippleBars()
+                RippleBars(isRippling: controller.phase == .working)
                 note("Tidying", quiet: true)
             }
             .accessibilityElement()
@@ -213,10 +213,13 @@ private struct LevelBars: View {
 
 /// The same bars rippling while the speech is settled and tidied.
 private struct RippleBars: View {
+    /// The capsule keeps this look after it has faded out, and a timeline goes on
+    /// redrawing in a hidden window, so it runs only while there is tidying to show.
+    let isRippling: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !isRippling)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             HStack(spacing: PillBars.gap) {
                 ForEach(PillBars.weights.indices, id: \.self) { index in

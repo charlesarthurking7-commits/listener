@@ -20,16 +20,16 @@ final class CallTypeLibraryTests {
         try Data(text.utf8).write(to: url)
     }
 
-    @Test func theBuiltInTypesAreCreatedOnceAndDeletionsStick() throws {
-        try library.createIfMissing()
-        #expect(library.names() == ["Meeting", "Work call"])
-        let meeting = library.load("Meeting")
-        #expect(meeting.context.instructions.hasPrefix("A meeting where Me mostly listens."))
-        #expect(!meeting.context.instructions.contains("<!--"))
-
-        try FileManager.default.removeItem(at: library.folder(for: "Meeting"))
+    @Test func theWorkCallTypeIsCreatedOnceAndDeletionsStick() throws {
         try library.createIfMissing()
         #expect(library.names() == ["Work call"])
+        let workCall = library.load("Work call")
+        #expect(workCall.context.instructions.hasPrefix("A work call with colleagues, clients or partners."))
+        #expect(!workCall.context.instructions.contains("<!--"))
+
+        try FileManager.default.removeItem(at: library.folder(for: "Work call"))
+        try library.createIfMissing()
+        #expect(library.names().isEmpty)
     }
 
     @Test func documentsComeBriefAndStoriesFirstWithoutTheirComments() throws {

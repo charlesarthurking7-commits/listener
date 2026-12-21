@@ -240,7 +240,7 @@ figure for everything; click it for what it went on: calls, recordings and dicta
   your calls (see [Recordings](#recordings)): a list like the calls', with the same
   search, and each one's summary and timed transcript.
 - **Call types.** Each kind of call, edited in place (see [Call types](#call-types)):
-  how answers should go, the brief and the stories (each opens in an editor here), and
+  how answers should go, the brief and any stories (each opens in an editor here), and
   the background files, with how much of the 20k-token allowance they use. Drop files
   on it, paste text or a link, add a call type, or rename, duplicate or delete one.
   **Use for the next call** picks it for the next Start.
@@ -268,9 +268,9 @@ Everything in it goes with every answer, recap and summary of the call. Pick one
 **Start call** in the main window, in the floating window's bar, or under Call Type in
 the menu bar, and set each up on the main window's **Call types** page.
 
-- **Call type.** Work call or Meeting. Each changes how answers go: Work call keeps to
-  the general rules, and Meeting keeps quick answers to a sentence or two, or one when
-  nothing has been asked of you. Deep answers are full length on both. A call keeps the
+- **Call type.** Listener starts with one, Work call, which keeps to the general rules.
+  Add your own for calls that should go differently: an interview, say, or a call where
+  you are asked about a product and its reference is among the files. A call keeps the
   type it started with.
 - **Files.** Drop files onto the page, or use **Add Files…**: PDF, Word, RTF, HTML and
   text. A scanned PDF has no text and shows "No text found". The x moves a file to the
@@ -281,10 +281,12 @@ the menu bar, and set each up on the main window's **Call types** page.
   read; copy the text instead. `listener read-page <url>` shows what Paste would save.
 - **Brief.** **Brief** on the page holds your own notes, saved as `brief.md`: who the call
   is with and what it is for.
-- **Stories.** **Stories** on the page, saved as `stories.md`, holds your answers to
-  "tell me about a time" questions: one block per story, with a short name, a "Good for:"
-  line listing the kinds of question it answers, and its situation, task, action and
-  result. The "Good for:" line is what picks the right story mid-call.
+- **Stories.** For a kind of call that needs them, such as an interview, **Add Stories**
+  in the type's menu puts **Stories** on its page, saved as `stories.md`. It holds your
+  answers to "tell me about a time" questions: one block per story, with a short name, a
+  "Good for:" line listing the kinds of question it answers, and its situation, task,
+  action and result. The "Good for:" line is what picks the right story mid-call.
+  **Move Stories to Bin** in the same menu takes them off again.
 - **Instructions.** Each type's **How answers should go**, saved as `instructions.md`,
   wins over Listener's general rules where they differ. **New call type** adds one, and
   each type's menu renames, duplicates or moves it to the Bin.
@@ -361,6 +363,9 @@ live coding round, or something someone is sharing.
 - **A call keeps its plan.** Pressing Plan again, or Control-Option-P, puts the plan back
   on the card and asks for nothing: a plan made later would see only what is on the
   screen by then, which may no longer be the task.
+- **A plan needs its picture.** If the screen cannot be pictured, the plan fails and says
+  why, and the next press of Plan asks again. A question or a solution goes without the
+  picture and says so.
 - **A new plan is a new task.** Control-Option-Shift-P, or **New Plan for My Screen** in
   the menu, forgets the plan and solution before it and stops a solution still being
   written. Have the task on screen when you press it.
@@ -561,7 +566,7 @@ to try the app without a call, compare settings, and measure latency.
 listener replay me.wav them.wav
 listener replay me.wav them.wav --script call.json --speed 4
 listener replay me.wav them.wav --ask-at 12.5,30,1:05 --tier quick
-listener replay me.wav them.wav --ask-at 0:24 --call-type Meeting
+listener replay me.wav them.wav --ask-at 0:24 --call-type "Work call"
 listener replay me.wav them.wav --ask-at 8,10,12,1:30 --ask keep,keep,plan,screen \
     --screens readme.png,readme-2.png,data.png
 ```
@@ -593,8 +598,8 @@ listener replay me.wav them.wav --ask-at 8,10,12,1:30 --ask keep,keep,plan,scree
   otherwise has none of. Each screen answer and each kept page takes the next picture,
   and the last one stays up. Leave the recordings running long enough for the answers:
   a replay stops at the end of the audio, and a solution can take a minute.
-- `--call-type Meeting` uses that call type's instructions and files, as Start does with
-  the one picked in the window. A path to a folder laid out the same way works too.
+- `--call-type "Work call"` uses that call type's instructions and files, as Start does
+  with the one picked in the window. A path to a folder laid out the same way works too.
   `listener live` takes it as well.
   At the end a table shows, per answer, the time from the end of speech and from the
   hotkey to the first token and to the end, the cost, and the medians against the 1.5 s
@@ -619,6 +624,7 @@ Each call is saved in its own folder under
 | --- | --- |
 | `transcript.jsonl` | One settled turn per line |
 | `open-turns.json` | During a call, the turns still being spoken. Left behind only if Listener crashed or was force quit; `listener summarize` and `listener sessions` read it |
+| `answers.jsonl` | One answer per line, written as each one ends |
 | `session.json` | Settings used, answers with their latency (per tier) and cost, total cost. Rewritten every 30 s during a call |
 | `summary.md` | Summary and action items, written after the call is saved |
 | `context.json` | The call type and documents the call started with |
@@ -654,7 +660,7 @@ want to change: anything left out keeps its default, at every level.
 | `summary` | Whether to write a summary, and its model |
 | `capture` | System audio backend (`tap` or `sck`), echo cancellation for calls on speakers |
 | `storage` | Sessions folder, recordings folder, retention in days, whether to keep a call's audio |
-| `hotkeys` | The ten hotkeys |
+| `hotkeys` | The twelve hotkeys |
 | `window` | Always on top, opacity, Dock icon, menu bar icon |
 | `dictation` | Whether fn fn dictates, the microphone (`built-in` or `default`), the recognizer (`parakeet` or `apple`), tidying and its model, formatted lists, learning words from corrections, vocabulary, sounds |
 | `prices` | Dollars per million tokens per model and per minute of speech-to-text, for the cost display |
@@ -725,11 +731,12 @@ keep the key in `~/Library/Application Support/Listener/.env` instead.
   is not. After a rebuild with an ad hoc signature, remove Listener from that list and
   add it again. Keyboards that handle fn themselves, as some Logitech ones do, never
   tell macOS about it.
-- **A screen answer says it went without the picture.** Turn on Listener under Privacy &
-  Security > Screen & System Audio Recording, then quit and reopen Listener. macOS asks
-  to confirm this access again from time to time.
+- **A screen answer says it went without the picture, or a plan that it needs one.** Turn
+  on Listener under Privacy & Security > Screen & System Audio Recording, then quit and
+  reopen Listener. macOS asks to confirm this access again from time to time.
 - **A link can't be fetched.** The reason on the import's row is yt-dlp's own. Sites
-  change often, so an old yt-dlp is the usual cause: `brew upgrade yt-dlp`. A video that
+  change often, so an old yt-dlp is the usual cause, and the row says so when yours is
+  three weeks old or more and the site refused it: `brew upgrade yt-dlp`. A video that
   needs a sign-in can't be fetched; download it yourself and import the file.
 - **A hotkey does nothing.** The window lists hotkeys that could not be registered.
   Pick another combination in `hotkeys`. macOS's own shortcuts win without telling

@@ -62,8 +62,7 @@ public enum VideoDownload {
     /// without the extractor's tag, the advice on yt-dlp's own options, or the request
     /// to report a bug.
     public static func failure(errorOutput: String, exitCode: Int32) -> String {
-        let errors = errorOutput.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("ERROR:") }
-        guard var reason = errors.last.map({ String($0.dropFirst("ERROR:".count)) }) else {
+        guard var reason = lastError(in: errorOutput) else {
             return "yt-dlp could not fetch the video (it stopped with code \(exitCode))."
         }
         // "[youtube] dQw4w9WgXcQ: Private video": the site's tag, then the video's ID.
@@ -77,5 +76,34 @@ public enum VideoDownload {
         }
         reason = reason.trimmingCharacters(in: .whitespaces)
         return "yt-dlp could not fetch the video: \(reason)\(reason.hasSuffix(".") ? "" : ".")"
+    }
+
+    /// What to add to a failure that an old yt-dlp could explain: the site refused the
+    /// download, offered no format it could use, or broke it in a way it wants reported.
+    /// A video that is private or gone gets no hint, since updating would not help.
+    public static func updateHint(errorOutput: String, version: String, now: Date = Date()) -> String? {
+        let signs = ["HTTP Error 403", "Requested format is not available", "Confirm you are on the latest version"]
+        guard let error = lastError(in: errorOutput), signs.contains(where: error.contains),
+            let age = age(ofVersion: version, now: now), age >= 21
+        else {
+            return nil
+        }
+        return "Your yt-dlp is \(age / 7) weeks old, which may be why. Update it with: brew upgrade yt-dlp"
+    }
+
+    /// Days since a version came out: yt-dlp's versions are dates, such as "2026.10.26".
+    private static func age(ofVersion version: String, now: Date) -> Int? {
+        let numbers = version.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ".").map { Int($0) }
+        guard numbers.count >= 3, let year = numbers[0], let month = numbers[1], let day = numbers[2] else {
+            return nil
+        }
+        let calendar = Calendar(identifier: .gregorian)
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))
+            .flatMap { calendar.dateComponents([.day], from: $0, to: now).day }
+    }
+
+    private static func lastError(in errorOutput: String) -> String? {
+        errorOutput.split(whereSeparator: \.isNewline).last { $0.hasPrefix("ERROR:") }
+            .map { String($0.dropFirst("ERROR:".count)) }
     }
 }

@@ -8,10 +8,6 @@ import UniformTypeIdentifiers
 /// the screen. Nothing is captured at any other time. Listener's own windows are left
 /// out, so an answer never reads the one before it.
 public struct DisplayCamera: ScreenCamera {
-    /// The most the API reads of a picture: larger ones are scaled down on arrival, so
-    /// sending more only makes the request slower.
-    static let maxSide = 2576.0
-    static let maxPixels = 3_750_000.0
     /// Measured on a screen of syntax-coloured code: at 0.85 the model misread the code
     /// in four answers of six, at 0.95 in none, the same as a PNG, which is far larger
     /// once a screen has photos or video on it.
@@ -38,13 +34,14 @@ public struct DisplayCamera: ScreenCamera {
         let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
 
-        let pixels = CGSize(
-            width: Double(display.width) * Double(filter.pointPixelScale),
-            height: Double(display.height) * Double(filter.pointPixelScale))
-        let size = Self.fitted(pixels)
+        // The display's own pixels, scaled down to the most the API reads: sent any larger,
+        // the picture is scaled again on arrival and is slower to send.
+        let scale = Double(filter.pointPixelScale)
+        let size = PromptImage.fitted(
+            width: Int(Double(display.width) * scale), height: Int(Double(display.height) * scale))
         let configuration = SCStreamConfiguration()
-        configuration.width = Int(size.width)
-        configuration.height = Int(size.height)
+        configuration.width = size.width
+        configuration.height = size.height
         configuration.showsCursor = false
 
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
@@ -65,13 +62,6 @@ public struct DisplayCamera: ScreenCamera {
             }
         }
         return content.displays.first { $0.displayID == CGMainDisplayID() } ?? content.displays.first
-    }
-
-    /// The size to send: the display's own pixels, scaled down to what the API reads.
-    static func fitted(_ pixels: CGSize) -> CGSize {
-        let longest = max(pixels.width, pixels.height)
-        let scale = min(1, maxSide / longest, (maxPixels / (pixels.width * pixels.height)).squareRoot())
-        return CGSize(width: (pixels.width * scale).rounded(.down), height: (pixels.height * scale).rounded(.down))
     }
 
     static func jpeg(_ image: CGImage) throws -> Data {

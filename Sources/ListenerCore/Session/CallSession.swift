@@ -52,9 +52,13 @@ public actor CallSession {
     /// An idle connection is closed by the network or the API after a minute or two, and
     /// the next answer then pays for a new one. A small request this often keeps it open.
     static let keepAliveInterval = Duration.seconds(45)
-    /// A picture of the screen takes a fraction of a second. One that takes longer than
-    /// this is given up on, and the answer goes without it.
+    /// A picture of the screen takes a fraction of a second. A question is being waited
+    /// for, so a picture that takes longer than this is given up on and the answer goes
+    /// without it.
     static let pictureTimeout = Duration.milliseconds(1500)
+    /// A plan or a solution is about what is on the screen and takes far longer to write
+    /// than any picture to take, so it waits longer for one.
+    static let taskPictureTimeout = Duration.seconds(5)
     /// The most pages kept for one plan. Each is a full picture of the screen, sent again
     /// with the plan and with its solution, so more would only make both slower to start.
     public static let maximumKeptPages = 6
@@ -451,6 +455,10 @@ public actor CallSession {
     /// plan starts a new task, and once it is written the solution follows on its own. The
     /// solution is written in the background: it neither takes the place of the answer
     /// on the card nor stops when another answer is asked for.
+    ///
+    /// A question or a solution whose picture cannot be taken goes without it. A plan
+    /// fails instead: written without seeing the task it would be a guess, kept as the
+    /// call's plan with a solution built on it.
     public func requestScreenAnswer(_ ask: ScreenAsk, pressedAt: ContinuousClock.Instant = .now) async {
         guard let hotkey = answerTime(pressedAt) else {
             return
@@ -601,17 +609,28 @@ public actor CallSession {
         }
         generation.task = Task {
             var picture = picture
-            if screen != nil {
-                if picture == nil {
-                    picture = await takePicture(orWarn: "This answer went without a picture of your screen")
+            if screen == .plan, picture == nil {
+                do {
+                    picture = try await takePicture(within: Self.taskPictureTimeout)
+                } catch {
+                    generationEnded(key, error: NoPicture("The plan needs a picture of your screen: \(error)"))
+                    return
                 }
-                if let picture {
-                    let now = sessionTime(.now)
-                    update(key) {
-                        $0.picture = picture
-                        $0.pictureAt = now
-                    }
+            } else if let screen, picture == nil {
+                picture = await takePicture(
+                    within: screen == .question ? Self.pictureTimeout : Self.taskPictureTimeout,
+                    orWarn: "This answer went without a picture of your screen")
+            }
+            if let picture {
+                let now = sessionTime(.now)
+                update(key) {
+                    $0.picture = picture
+                    $0.pictureAt = now
                 }
+            }
+            // Stopped while the picture was taken: there is nobody to send it for.
+            if Task.isCancelled {
+                return
             }
             do {
                 for try await event in model.stream(request(picture)) {
@@ -625,34 +644,52 @@ public actor CallSession {
         return generation
     }
 
-    /// The screen as it is now. When there is no camera, or the picture fails or takes too
-    /// long, there is none, and a warning opening with `consequence` says why.
-    private func takePicture(orWarn consequence: String) async -> PromptImage? {
+    /// Why there is no picture of the screen, worded to follow a colon.
+    private struct NoPicture: Error, CustomStringConvertible {
+        var description: String
+
+        init(_ description: String) {
+            self.description = description
+        }
+    }
+
+    /// The screen as it is now. Fails with a `NoPicture` when there is no camera, or the
+    /// picture fails or takes longer than `timeout`.
+    private func takePicture(within timeout: Duration) async throws -> PromptImage {
         guard let camera = components.screen else {
-            emit(.warning("\(consequence): there is no screen to see here."))
-            return nil
+            throw NoPicture("there is no screen to see here.")
         }
         let slot = PictureSlot()
-        let inTime = await finishes(within: Self.pictureTimeout) {
+        let inTime = await finishes(within: timeout) {
             do {
                 await slot.set(.success(try await camera.picture()))
             } catch {
                 await slot.set(.failure(error))
             }
         }
-        let problem: String
         switch await slot.result {
         case .success(let picture) where inTime:
             return picture
         case .failure(let error):
-            problem = String(describing: error)
+            throw NoPicture(String(describing: error))
         default:
-            problem = "it took too long."
+            throw NoPicture("it took too long.")
         }
-        if !Task.isCancelled {
-            emit(.warning("\(consequence): \(problem)"))
+    }
+
+    /// The screen as it is now, or nil with a warning that opens with `consequence` and
+    /// says why there is no picture.
+    private func takePicture(within timeout: Duration = CallSession.pictureTimeout, orWarn consequence: String) async
+        -> PromptImage?
+    {
+        do {
+            return try await takePicture(within: timeout)
+        } catch {
+            if !Task.isCancelled {
+                emit(.warning("\(consequence): \(error)"))
+            }
+            return nil
         }
-        return nil
     }
 
     /// Gives a generation its answer and tells the UI. One shown in the background keeps

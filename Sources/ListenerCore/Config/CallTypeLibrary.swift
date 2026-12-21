@@ -24,18 +24,16 @@ public struct CallTypeLibrary: Sendable {
         self.init(directory: paths.supportDirectory.appendingPathComponent("Call Types", isDirectory: true))
     }
 
-    /// Creates the folder with the built-in call types the first time. After that the
-    /// folders are the user's, deletions included.
+    /// Creates the folder with the Work call type the first time. After that the folders
+    /// are the user's, deletions included.
     public func createIfMissing() throws {
         guard !FileManager.default.fileExists(atPath: directory.path) else {
             return
         }
-        for type in Self.builtIn {
-            let folder = folder(for: type.name)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data((Self.instructionsHeader + type.instructions).utf8)
-                .write(to: folder.appendingPathComponent(Self.instructionsFile), options: .atomic)
-        }
+        let folder = folder(for: Self.defaultType)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data((Self.instructionsHeader + Self.defaultInstructions).utf8)
+            .write(to: folder.appendingPathComponent(Self.instructionsFile), options: .atomic)
     }
 
     /// The call types, alphabetically.
@@ -250,7 +248,7 @@ extension CallTypeLibrary {
         to Claude with every answer, recap and summary, and wins over Listener's general rules
         where they differ. The other files in this folder are background for the call: drop
         files onto the Listener window, or copy some text or a link and press Paste. brief.md
-        is for your own notes, and stories.md (Edit Stories in the card's menu) for your
+        is for your own notes, and stories.md (Add Stories in the page's menu) for your
         stories for "tell me about a time" questions.
         -->
 
@@ -283,26 +281,8 @@ extension CallTypeLibrary {
 
         """
 
-    static let builtIn: [(name: String, instructions: String)] = [
-        (
-            "Work call",
-            """
-            A work call with colleagues, clients or partners. The general rules apply as they are.
+    static let defaultInstructions = """
+        A work call with colleagues, clients or partners. The general rules apply as they are.
 
-            """
-        ),
-        (
-            "Meeting",
-            """
-            A meeting where Me mostly listens.
-
-            - If nothing has been asked of Me, keep the answer or check after the note to one sentence.
-            - When Me is asked something, keep the answer to one or two sentences.
-            - When Me asks you to take more care, give the full answer: these limits are only for quick answers.
-
-            In a recap, put decisions and actions first.
-
-            """
-        ),
-    ]
+        """
 }

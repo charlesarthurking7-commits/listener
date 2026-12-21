@@ -44,6 +44,33 @@ public struct PromptImage: Sendable, Equatable {
     }
 }
 
+extension PromptImage {
+    /// The API reads a picture in square patches of this many pixels a side, a token each.
+    static let patchSide = 28
+    /// What Claude 4.7 and later models read of a picture. One with a longer side or more
+    /// patches is scaled down on arrival, which blurs small print such as code.
+    public static let longestSide = 2576
+    public static let mostTokens = 4784
+
+    public static func tokens(width: Int, height: Int) -> Int {
+        let across = (width + patchSide - 1) / patchSide
+        let down = (height + patchSide - 1) / patchSide
+        return across * down
+    }
+
+    /// The largest size of the same shape that the API reads as it is.
+    public static func fitted(width: Int, height: Int) -> (width: Int, height: Int) {
+        let longest = max(width, height, 1)
+        var side = min(longest, longestSide)
+        // A part patch counts as a whole one, so the size is found by stepping down a
+        // pixel at a time: a few hundred steps at most.
+        while tokens(width: width * side / longest, height: height * side / longest) > mostTokens {
+            side -= 1
+        }
+        return (width * side / longest, height * side / longest)
+    }
+}
+
 /// A block of the user message: text, or a picture in its place. `cacheBreakpoint`
 /// asks the provider to cache the prompt up to and including this block.
 public struct PromptBlock: Sendable, Equatable {

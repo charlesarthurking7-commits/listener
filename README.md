@@ -44,7 +44,7 @@ a video, or a recording, and it transcribes that too.
   from that plan. Another answers whatever is asked about it, knowing both.
 - **Grounded.** Answers may use general knowledge but never invent the call's facts:
   amounts, account or ticket numbers, dates or names. They say what to check instead.
-- **Call types.** Work call, Meeting or your own, each with its own instructions and
+- **Call types.** Work call or your own, each with its own instructions and
   background: drop in documents, paste a page or its link, or write a brief.
 - **Out of the way.** The window never takes focus, sizes itself to what it shows, and
   can hide its contents from screen sharing.

@@ -45,6 +45,8 @@ final class CallTypesModel {
     private(set) var isImportingPage = false
     /// Text of instructions.md, brief.md and stories.md, without Listener's note.
     private(set) var texts: [Note: String] = [:]
+    /// Whether the call type has a stories file, which puts the Stories row on its page.
+    private(set) var hasStories = false
     /// The latest problem, shown until the next action.
     var message: String?
 
@@ -209,6 +211,37 @@ final class CallTypesModel {
         reloadFiles()
     }
 
+    /// Gives the call type a stories file, for the kinds of call that need one.
+    func addStories() {
+        guard let selected else {
+            return
+        }
+        do {
+            try library.createStoriesIfMissing(for: selected)
+            hasStories = true
+        } catch {
+            message = "Could not add the stories: \(ErrorText.describe(error))"
+        }
+    }
+
+    /// Moves the stories to the Bin, which takes their row off the page.
+    func removeStories() {
+        guard let storiesURL else {
+            return
+        }
+        saveNow()
+        do {
+            try FileManager.default.trashItem(at: storiesURL, resultingItemURL: nil)
+        } catch {
+            message = "Could not move the stories to the Bin: \(ErrorText.describe(error))"
+            return
+        }
+        texts[.stories] = ""
+        headers[.stories] = nil
+        hasStories = false
+        reloadFiles()
+    }
+
     // MARK: Call types
 
     /// Makes a new, empty call type and shows it.
@@ -335,6 +368,7 @@ final class CallTypesModel {
                 headers[note] = header
             }
         }
+        hasStories = storiesExist
         reloadFiles()
     }
 
@@ -346,12 +380,21 @@ final class CallTypesModel {
         selected.map(library.folder(for:))
     }
 
+    private var storiesURL: URL? {
+        folderURL?.appendingPathComponent(CallTypeLibrary.storiesFile)
+    }
+
+    private var storiesExist: Bool {
+        storiesURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
+
     private func readTexts() {
         for note in Note.allCases {
             let (header, body) = Self.read(note, in: folderURL)
             texts[note] = body
             headers[note] = header
         }
+        hasStories = storiesExist
     }
 
     private func save(_ note: Note) {

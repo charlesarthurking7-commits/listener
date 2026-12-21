@@ -8,9 +8,15 @@ import Synchronization
 /// so concurrent streams are fine; the transport decides how connections are reused.
 public final class ClaudeClient: LanguageModelProvider {
     public struct Timing: Sendable {
-        /// How long to wait for the response headers. A streamed response sends them
-        /// straight away, so a longer wait means a dead connection worth one retry.
+        /// How long to wait for the response headers once the request is sent. A streamed
+        /// response sends them straight away, so a longer wait means a dead connection
+        /// worth one retry.
         public var responseTimeout: Duration
+        /// The slowest line a request is expected to go out over, in bytes a second: 2 Mbit/s,
+        /// about the least a video call runs on. The wait for the headers is longer by the
+        /// time the request takes to send at this rate, which for a plan with kept pages,
+        /// megabytes of pictures, is longer than `responseTimeout` itself.
+        public var slowestUpload = 250_000.0
         /// Pause before the single retry. Short, because someone is waiting for the answer.
         public var retryDelay: Duration
         /// A 429 that asks for a longer wait than this fails at once instead.
@@ -18,8 +24,8 @@ public final class ClaudeClient: LanguageModelProvider {
         /// `warmUp()` does nothing when it last ran less than this long ago.
         public var warmUpInterval: Duration
         /// An urgent request with no response after this long is sent a second time
-        /// alongside the first. Headers normally arrive within a second; on 9 November
-        /// 2026 two answers 20 s apart waited 8 s for theirs.
+        /// alongside the first, unless it carries pictures. Headers normally arrive within
+        /// a second; on 9 November 2026 two answers 20 s apart waited 8 s for theirs.
         public var hedgeAfter = Duration.milliseconds(2500)
 
         public static let standard = Timing(
@@ -186,7 +192,7 @@ public final class ClaudeClient: LanguageModelProvider {
         while true {
             var hasSentText = false
             do {
-                try await attempt(httpRequest, hedged: request.isUrgent) { event in
+                try await attempt(httpRequest, hedged: Self.isWorthSendingTwice(request)) { event in
                     if case .text = event {
                         hasSentText = true
                     }
@@ -202,6 +208,12 @@ public final class ClaudeClient: LanguageModelProvider {
                 try await Task.sleep(for: delay)
             }
         }
+    }
+
+    /// A request with pictures is megabytes to send, so it is slow to start for a reason
+    /// that a second copy on the same line would only make worse.
+    static func isWorthSendingTwice(_ request: ModelRequest) -> Bool {
+        request.isUrgent && !request.user.contains { $0.image != nil }
     }
 
     private func attempt(_ request: HTTPRequest, hedged: Bool, emit: (ModelEvent) -> Void) async throws {
@@ -235,13 +247,15 @@ public final class ClaudeClient: LanguageModelProvider {
         case secondAttemptFailed
     }
 
-    /// Sends the request, giving up if the headers take longer than `responseTimeout`.
+    /// Sends the request, giving up if the headers take longer than `responseTimeout`
+    /// after the time allowed for sending it.
     /// A hedged request with no response after `hedgeAfter` is sent again alongside the
     /// first, and the first response wins: the other request is cancelled. The second
     /// attempt can only help, so its failure leaves the first to decide.
     private func send(_ request: HTTPRequest, hedged: Bool = false) async throws -> HTTPStreamingResponse {
         let transport = transport
-        let timeout = timing.responseTimeout
+        let sending = Duration.seconds(Double(request.body?.count ?? 0) / timing.slowestUpload)
+        let timeout = timing.responseTimeout + sending
         let hedgeAfter = timing.hedgeAfter
         do {
             return try await withThrowingTaskGroup(of: SendOutcome.self) { group in

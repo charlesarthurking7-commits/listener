@@ -98,7 +98,10 @@ Two design choices protect the budget:
   alongside the first, and whichever responds first is used. Responses normally start
   within a second: of 84 answers on real calls, the only two slower than 2.1 s waited
   8 s each, 20 seconds apart on 9 November 2026. Only answers do this, since a summary
-  has nobody watching for it. The single retry after 10 s of silence stays.
+  has nobody watching for it, and not an answer with pictures: megabytes take that long
+  to send, and a second copy would only share the line with the first. The single retry
+  after 10 s of silence stays, counted from when the request would have been sent at
+  2 Mbit/s, so a plan with kept pages is not given up on while it is still going out.
 - With documents, the quick and deep system prompts are written to the prompt cache at
   Start and before they expire. A warm-up carries the tier's own thinking and effort,
   since both are part of the cached prompt. Quick's, on Sonnet with thinking off, is
@@ -297,8 +300,16 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   the request, so a screen answer reads the same cached system prompt and transcript
   as any other of its tier. A question's first word comes at about 1 s on a mock screen
   and 1.5 to 3 s on a real, busier one, where the picture is about 1.2 MB.
-- **The whole display**, scaled to the most the API reads (2576 px on the long side,
-  3.75 megapixels). It read as well as the task's window alone, and needs no choosing.
+- **The whole display**, scaled to the most the API reads: 2576 px on the long side and
+  4,784 patches of 28 px, which is 2383 x 1540 on a MacBook Pro's display. A larger
+  picture is scaled down again on arrival. It read as well as the task's window alone,
+  and needs no choosing.
+- **No plan without the picture.** A question or a solution whose picture cannot be taken
+  goes from the transcript and says so. A plan fails instead, with the reason: written
+  blind it was a guess that stayed the call's plan, with a solution built on it and the
+  Plan key only showing it again. A picture takes about 0.04 s, and 0.15 s for the first
+  of a run (6 December 2026), so nothing is warmed at Start. A question gives up on one
+  after 1.5 s, a plan or a solution after 5 s.
 - **JPEG at quality 0.95.** At 0.85 the model misread the syntax-coloured code in four
   answers of six; at 0.95 in none of six, the same as PNG, which is several times larger
   once a screen has photos or video on it.
@@ -506,7 +517,9 @@ The LLM side is cheap enough that cost should not steer prompt design; latency s
 ### 3.8 Storage, retention, privacy
 
 - Sessions in `~/Library/Application Support/Listener/sessions/<date-time>/`:
-  `transcript.jsonl`, `session.json` (settings snapshot, latency, cost), `summary.md`.
+  `transcript.jsonl`, `open-turns.json` (the turns still being spoken, so a crash loses
+  none), `answers.jsonl`, `session.json` (settings snapshot, latency, cost),
+  `context.json` (the call type and its documents), `summary.md`.
 - Imported recordings are sessions too, in `~/Library/Application Support/Listener/
   recordings/`, with the link or file name they came from in `session.json`. Their audio
   is never kept: it is deleted as soon as it has been transcribed (section 2.13).

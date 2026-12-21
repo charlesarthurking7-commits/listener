@@ -381,7 +381,12 @@ final class CallSessionTests {
         #expect(answers[1].text == tradeAnswer && answers[1].model == AnswerSettings().deep.model)
         #expect(setup.recorder.failedAnswers.map(\.id) == [1, 3])
         #expect(setup.recorder.all.contains(.answerStarted(id: 2, tier: .deep, model: AnswerSettings().deep.model)))
-        #expect(await eventually { model.cancelledCount == 2 })
+        // Every request that did not run to its end was stopped. The third answer was
+        // cancelled at once, so its request may never have been sent.
+        #expect(
+            await eventually {
+                model.cancelledCount >= 1 && model.cancelledCount + model.finishedCount == model.requests.count
+            })
         #expect(try SessionStore.readAnswers(in: try #require(await session.directory)) == answers)
     }
 
@@ -884,6 +889,12 @@ final class CallSessionTests {
     /// A screen that changes: its pictures are numbered, so the order they are sent in shows.
     private final class PagedCamera: ScreenCamera {
         private let taken = Mutex(0)
+        private let failing: Set<Int>
+
+        /// `failing` are the numbers of the pictures that cannot be taken.
+        init(failing: Set<Int> = []) {
+            self.failing = failing
+        }
 
         static func page(_ number: Int) -> PromptImage {
             PromptImage(data: Data("page \(number)".utf8), mediaType: "image/jpeg")
@@ -893,6 +904,9 @@ final class CallSessionTests {
             let number = taken.withLock { count in
                 count += 1
                 return count
+            }
+            if failing.contains(number) {
+                throw ScriptedScreenCamera.Failure(description: "Screen Recording access is denied.")
             }
             return Self.page(number)
         }
@@ -969,6 +983,56 @@ final class CallSessionTests {
             answerRequests(model).map { pictures(in: $0) } == [
                 [page(1), page(2)], [page(1), page(3), page(4)],
             ])
+    }
+
+    @Test func aPlanIsNotWrittenWithoutAPictureOfTheScreen() async throws {
+        let model = taskModel()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera(failing: [2]))
+        let session = setup.session
+        try await session.start()
+
+        await session.keepPage()
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 1 })
+        // Nothing was asked of the model, no solution followed, and the page waits for the next plan.
+        #expect(answerRequests(model).isEmpty)
+        #expect(await eventually { pagesKept(setup.recorder) == [1, 0, 1] })
+        let failed = try #require(await session.answers.first)
+        #expect(failed.screenAsk == .plan && failed.text.isEmpty && failed.sawScreen == nil)
+        #expect(failed.error == "The plan needs a picture of your screen: Screen Recording access is denied.")
+
+        // The Plan key asks again, where a plan that had been kept would only be shown again.
+        var state = CallViewState()
+        for event in setup.recorder.all {
+            state.apply(event, now: Date())
+        }
+        let showsAPlan = state.showPlan()
+        #expect(!showsAPlan)
+
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 3 })
+        await setup.stop()
+
+        let page = PagedCamera.page
+        #expect(answerRequests(model).map { pictures(in: $0) } == [[page(1), page(3)], [page(1), page(3)]])
+        #expect(await session.answers.map(\.screenAsk) == [.plan, .plan, .solution])
+        #expect(setup.recorder.warnings.isEmpty)
+    }
+
+    @Test func aPlanWaitsLongerForItsPictureThanAQuestionDoes() async throws {
+        let model = taskModel()
+        let camera = ScriptedScreenCamera(delay: CallSession.pictureTimeout + .milliseconds(300))
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: camera)
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 2 })
+        await setup.stop()
+
+        #expect(await session.answers.map(\.sawScreen) == [true, true])
+        #expect(answerRequests(model).allSatisfy { pictures(in: $0) == [ScriptedScreenCamera.picture] })
+        #expect(setup.recorder.warnings.isEmpty)
     }
 
     @Test func forgottenPagesDoNotGoWithThePlanAndOnlySoManyAreKept() async throws {
