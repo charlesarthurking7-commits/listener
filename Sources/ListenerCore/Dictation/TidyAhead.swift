@@ -49,19 +49,12 @@ public actor TidyAhead {
     }
 
     private let tidier: DictationTidier
-    private let timeLimit: @Sendable (String) -> Duration
     private var attempt: Attempt?
     private var abandoned: [Task<DictationTidier.Result, Never>] = []
     private var isOver = false
 
     public init(tidier: DictationTidier) {
-        self.init(tidier: tidier, timeLimit: DictationTidier.timeLimit(for:))
-    }
-
-    /// `timeLimit` is how long Claude gets for a dictation of these words.
-    init(tidier: DictationTidier, timeLimit: @escaping @Sendable (String) -> Duration) {
         self.tidier = tidier
-        self.timeLimit = timeLimit
     }
 
     /// The speaker has paused having said `heard`, with the cursor at `target`. Starts
@@ -77,7 +70,7 @@ public actor TidyAhead {
         }
         attempt = Attempt(
             words: words, target: target, startedAt: .now,
-            task: Task { [tidier, timeLimit] in await tidier.tidy(words, for: target, within: timeLimit(words)) })
+            task: Task { [tidier] in await tidier.tidy(words, for: target) })
     }
 
     /// The speaker carried on, so what was heard at the pause is no longer all of it.
@@ -88,9 +81,11 @@ public actor TidyAhead {
     }
 
     /// The text to type for the words heard at the stop, without their "press enter".
-    public func tidied(_ words: String, for target: DictationTarget) async -> Tidied {
+    /// `heardAt` is when those words came back, which the time a tidy is allowed runs from.
+    public func tidied(
+        _ words: String, for target: DictationTarget, heardAt: ContinuousClock.Instant = .now
+    ) async -> Tidied {
         isOver = true
-        let askedAt = ContinuousClock.now
         var outcome = Outcome.notStarted
         var early: DictationTidier.Result?
         if let attempt {
@@ -101,7 +96,7 @@ public actor TidyAhead {
             } else {
                 let result = await attempt.task.value
                 if result.problem == nil {
-                    (early, outcome) = (result, .used(lead: askedAt - attempt.startedAt))
+                    (early, outcome) = (result, .used(lead: heardAt - attempt.startedAt))
                 } else {
                     outcome = .failed
                 }
@@ -114,7 +109,7 @@ public actor TidyAhead {
         } else {
             abandon()
             // An early try that failed after the stop has used some of the time a tidy gets.
-            let timeLeft = timeLimit(words) - (ContinuousClock.now - askedAt)
+            let timeLeft = DictationTidier.timeLimit(for: words) - (ContinuousClock.now - heardAt)
             typed = await tidier.tidy(words, for: target, within: timeLeft)
         }
         for task in abandoned {

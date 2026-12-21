@@ -141,6 +141,14 @@ struct DictationTidierTests {
         #expect(request.cacheSystem)
     }
 
+    @Test func withNoTimeLeftNothingIsAsked() async {
+        let model = ScriptedLanguageModel(answer: "Hello there.")
+        let result = await tidier(model).tidy("um hello there", for: outlook, within: .zero)
+        #expect(result.text == "um hello there")
+        #expect(result.problem == DictationTidierError.tooSlow.description)
+        #expect(model.requests.isEmpty)
+    }
+
     @Test func aReplyThatRanOutOfTimeStillCostWhatTheModelRead() async {
         let model = ScriptedLanguageModel(
             answer: "Hello there.", firstTokenDelay: .zero, tokenInterval: .seconds(5),
@@ -263,17 +271,16 @@ struct TidyAheadTests {
         #expect(tidied.result.problem == nil)
     }
 
-    @Test func anEarlyTryThatRunsOutOfTimeDoesNotGetTheWholeTimeAgain() async {
-        let model = ScriptedLanguageModel(answer: "Hello there.", firstTokenDelay: .seconds(60))
-        let ahead = TidyAhead(
-            tidier: DictationTidier(model: model, settings: DictationSettings(), aboutMe: ""),
-            timeLimit: { _ in .seconds(1) })
+    @Test func anEarlyTryThatFailedOnceTheTimeWasUpIsNotTidiedAgain() async {
+        struct Offline: Error {}
+        let model = ScriptedLanguageModel { _ in throw Offline() }
+        let ahead = ahead(model)
         await ahead.paused(heard: "hello there", target: outlook)
-        let began = ContinuousClock.now
-        let tidied = await ahead.tidied("hello there", for: outlook)
+        let tidied = await ahead.tidied("hello there", for: outlook, heardAt: ContinuousClock.now - .seconds(60))
         #expect(tidied.outcome == .failed)
         #expect(tidied.result.text == "hello there")
-        #expect(ContinuousClock.now - began < .milliseconds(1700))
+        #expect(tidied.result.problem == DictationTidierError.tooSlow.description)
+        #expect(model.requests.count == 1)
     }
 
     @Test func pressEnterHeardAtAPauseIsLeftOutAsItIsAtTheStop() async throws {

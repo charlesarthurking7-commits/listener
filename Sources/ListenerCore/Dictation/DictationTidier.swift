@@ -70,6 +70,10 @@ public struct DictationTidier: Sendable {
             return Result(
                 text: Self.fitted(heard, into: target), problem: settings.tidy ? "There is no Anthropic API key." : nil)
         }
+        guard limit > .zero else {
+            return Result(
+                text: Self.fitted(heard, into: target), problem: ErrorText.describe(DictationTidierError.tooSlow))
+        }
         let request = Self.request(
             heard: heard, target: target, settings: settings, aboutMe: aboutMe, learned: learned)
         let reply = await Self.complete(request, model: model, within: limit)
