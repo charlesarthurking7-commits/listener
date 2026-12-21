@@ -463,8 +463,9 @@ microphone level while it listens, then ripples while it works.
   recognizer stands in (`dictation.recognizer` picks one for good). Audio comes from the
   Mac's own microphone (`dictation.microphone`), so AirPods keep playing in high quality
   instead of dropping into their call mode. The audio never leaves the Mac.
-- **Tidying** is done by Claude Sonnet 5.5, for about $0.0025 a dictation and about a
-  second after you stop. It drops fillers ("um", "you know") and stutters, keeps only
+- **Tidying** is done by Claude Sonnet 5.5, for $0.001 to $0.004 a dictation: least when
+  one follows another within five minutes, while Claude still has the instructions in
+  its cache. It drops fillers ("um", "you know") and stutters, keeps only
   your correction when you change your mind ("at 3, no, 4") and only the finished
   version of a sentence you started again, punctuates, writes numbers
   and times the usual way, and lays the text out for the app in front: an email gets its
@@ -475,6 +476,19 @@ microphone level while it listens, then ripples while it works.
   people the way a mention you type is. It keeps your words and never
   answers a question you dictate. Without an API key, or if Claude is slow or fails, the
   words are typed as heard.
+- **It starts before you stop.** Claude takes a second or two to tidy a dictation, so
+  Listener doesn't wait for the stop to ask. Each time you pause it works out what you
+  have said so far and sends that to be tidied, and drops it if you carry on. When you
+  stop, the whole recording is recognised, and if it is the same words for the same
+  place, the text tidied at your last pause is typed as soon as it is ready. Pressing
+  fn half a second after your last word, the text arrives about 1.1 s later, against
+  1.4 s with this off; 0.8 s after, about 1.0 s against 1.6 s; a second and a half
+  after, about a quarter of a second against 1.6 s. If you said more, or the cursor
+  moved, the words are tidied from scratch, so what is typed is never based on less
+  than everything you said. The pause before the press is time already being used, so
+  there is no need to rush it. A dictation thrown away with Escape may already have had
+  its words up to the last pause sent to Claude. `dictation.tidyAhead` turns this off;
+  dictations over two minutes are tidied at the stop only.
 - **Context**: Claude also gets the app's name, its window title and up to 500
   characters either side of the cursor, where the app shares them. That is how a reply
   gets the names in the email above it right, and how dictating into the middle of a
@@ -517,6 +531,10 @@ listener dictate                                    # from the microphone, until
 listener dictate --file note.wav --app "Microsoft Outlook"
 listener dictate --text "um so I'll send it on friday no thursday" --app Slack
 ```
+
+With a file it dictates at the speed the file was spoken, stops where the file ends, and
+says how long after that the text would have been typed and whether it had been tidied
+ahead, so the quiet at the end of the file stands for how long you take to press fn.
 
 ## Live in the terminal
 
@@ -662,7 +680,7 @@ want to change: anything left out keeps its default, at every level.
 | `storage` | Sessions folder, recordings folder, retention in days, whether to keep a call's audio |
 | `hotkeys` | The twelve hotkeys |
 | `window` | Always on top, opacity, Dock icon, menu bar icon |
-| `dictation` | Whether fn fn dictates, the microphone (`built-in` or `default`), the recognizer (`parakeet` or `apple`), tidying and its model, formatted lists, learning words from corrections, vocabulary, sounds |
+| `dictation` | Whether fn fn dictates, the microphone (`built-in` or `default`), the recognizer (`parakeet` or `apple`), tidying, its model and whether it starts at each pause (`tidyAhead`), formatted lists, learning words from corrections, vocabulary, sounds |
 | `prices` | Dollars per million tokens per model and per minute of speech-to-text, for the cost display |
 
 The window reads the file again on every Start, so changes apply to the next call.

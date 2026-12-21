@@ -45,6 +45,8 @@ public struct VoiceActivityDetector: Sendable {
     private var loudFrames: UInt64 = 0
     private var audibleFrames: UInt64 = 0
     private var lastLoudFrame = 0
+    /// The newest loud frame of all, speech or not.
+    private var newestLoudFrame = -1
     /// The last loud frame with enough sound before it to keep speech going.
     private var lastSustainingFrame = 0
 
@@ -73,6 +75,9 @@ public struct VoiceActivityDetector: Sendable {
 
     /// Seconds of audio analysed so far, in whole frames.
     public var position: Double { time(ofFrame: frameIndex) }
+
+    /// Where the newest loud frame ended, whether or not it was speech. Zero before any.
+    public var lastLoudAt: Double { time(ofFrame: newestLoudFrame + 1) }
 
     /// Feeds the next samples of the channel, in any amount. Returns what changed, which
     /// is almost always nothing (and then allocates nothing).
@@ -118,6 +123,9 @@ public struct VoiceActivityDetector: Sendable {
         frameFill = 0
 
         let loud = sumOfSquares > thresholdSumOfSquares
+        if loud {
+            newestLoudFrame = index
+        }
         loudFrames = loudFrames << 1 | (loud ? 1 : 0)
         audibleFrames = audibleFrames << 1 | (sumOfSquares > audibleSumOfSquares ? 1 : 0)
         let audibleInWindow = (audibleFrames & windowMask).nonzeroBitCount

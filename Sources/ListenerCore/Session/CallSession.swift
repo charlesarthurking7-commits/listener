@@ -720,6 +720,8 @@ public actor CallSession {
         case .accepted:
             let now = sessionTime(.now)
             update(key) { $0.acceptedAt = now }
+        case .started:
+            break
         case .text(let delta):
             guard !delta.isEmpty else {
                 return

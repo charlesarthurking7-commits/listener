@@ -20,6 +20,13 @@ public protocol SpeechStream: AnyObject, Sendable {
     func finish() async
 }
 
+/// A stream that can say what it has heard before it is finished, for work that is worth
+/// starting while the speaker might still carry on.
+public protocol EarlySpeechStream: SpeechStream {
+    /// The text of the audio sent so far, as `finish()` would give it now.
+    func heardSoFar() async throws -> String
+}
+
 public struct SpeechEvent: Sendable, Equatable {
     public enum Kind: Sendable, Equatable {
         /// A guess that may still change. Each interim replaces the previous one.

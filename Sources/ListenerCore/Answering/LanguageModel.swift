@@ -192,6 +192,9 @@ public enum ModelEvent: Sendable, Equatable {
     /// upload, the API's queue and the model reading the prompt; streamed answers can
     /// hold their headers until the first output is ready.
     case accepted
+    /// The model has read the prompt. That much is paid for from here on, even if the
+    /// rest of the stream is abandoned.
+    case started(TokenUsage)
     /// Visible answer text, in order.
     case text(String)
     /// The last event of a successful stream.

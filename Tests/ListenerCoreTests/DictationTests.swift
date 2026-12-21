@@ -134,6 +134,175 @@ struct DictationTidierTests {
             DictationTidier.timeLimit(for: "one two")
                 < DictationTidier.timeLimit(for: String(repeating: "word ", count: 300)))
     }
+
+    @Test func theInstructionsAreReadFromTheCache() {
+        let request = DictationTidier.request(
+            heard: "ok", target: DictationTarget(), settings: DictationSettings(), aboutMe: "")
+        #expect(request.cacheSystem)
+    }
+
+    @Test func aReplyThatRanOutOfTimeStillCostWhatTheModelRead() async {
+        let model = ScriptedLanguageModel(
+            answer: "Hello there.", firstTokenDelay: .zero, tokenInterval: .seconds(5),
+            usage: TokenUsage(inputTokens: 900, outputTokens: 4))
+        let result = await tidier(model).tidy("um hello there", for: outlook, within: .milliseconds(300))
+        #expect(result.problem == DictationTidierError.tooSlow.description)
+        #expect(result.usage == TokenUsage(inputTokens: 900))
+    }
+}
+
+struct TidyAheadTests {
+    private let outlook = DictationTarget(appName: "Microsoft Outlook", windowTitle: "Re: FIX drops")
+    private let usage = TokenUsage(inputTokens: 900, outputTokens: 4)
+
+    private func ahead(_ model: ScriptedLanguageModel) -> TidyAhead {
+        TidyAhead(tidier: DictationTidier(model: model, settings: DictationSettings(), aboutMe: ""))
+    }
+
+    /// A model that answers the first word at once and then takes its time, so a request
+    /// can be abandoned after the model has read it.
+    private func slowModel() -> ScriptedLanguageModel {
+        ScriptedLanguageModel(
+            answer: "Hello there, Sam.", firstTokenDelay: .zero, tokenInterval: .seconds(5), usage: usage)
+    }
+
+    @Test func textTidiedAtThePauseIsTypedAtTheStop() async {
+        let model = ScriptedLanguageModel(answer: "Hello there.", usage: usage)
+        let ahead = ahead(model)
+        await ahead.paused(heard: "um hello there", target: outlook)
+        let tidied = await ahead.tidied("um hello there", for: outlook)
+        #expect(tidied.result == DictationTidier.Result(text: "Hello there.", usage: usage))
+        guard case .used = tidied.outcome else {
+            Issue.record("expected the early text to be used, got \(tidied.outcome)")
+            return
+        }
+        #expect(model.requests.count == 1)
+    }
+
+    @Test func aCommaOrACapitalHeardDifferentlyIsStillTheSameWords() async {
+        let model = ScriptedLanguageModel(answer: "Hello there, Sam.")
+        let ahead = ahead(model)
+        await ahead.paused(heard: "Hello there, sam", target: outlook)
+        _ = await ahead.tidied("hello there Sam.", for: outlook)
+        #expect(model.requests.count == 1)
+        #expect(TidyAhead.sameWords("We scaled out. It's fine", "we scaled out, it's fine."))
+        #expect(!TidyAhead.sameWords("at 240", "at 2.40"))
+        #expect(!TidyAhead.sameWords("numbers today", "numbers to day"))
+        #expect(!TidyAhead.sameWords("its fine", "it's fine"))
+        #expect(!TidyAhead.sameWords("up 50%", "up 50"))
+        #expect(!TidyAhead.sameWords(".", ""))
+    }
+
+    @Test func otherWordsAtTheStopAreTidiedAfreshAndTheEarlyTryIsPaidFor() async {
+        let model = slowModel()
+        let ahead = ahead(model)
+        await ahead.paused(heard: "hello there", target: outlook)
+        #expect(await eventually { model.startedCount == 1 })
+        let stopping = Task { await ahead.tidied("hello there sam", for: outlook) }
+        #expect(await eventually { model.startedCount == 2 })
+        #expect(model.requests.last?.userText.hasSuffix("<transcript>\nhello there sam\n</transcript>") == true)
+        #expect(await eventually { model.cancelledCount == 1 })
+        stopping.cancel()
+        let tidied = await stopping.value
+        #expect(tidied.outcome == .differentWords)
+        // Both requests were read by the model, and neither got to its last word.
+        #expect(tidied.result.usage == TokenUsage(inputTokens: 1800))
+    }
+
+    @Test func aCursorThatMovedIsTidiedAfresh() async {
+        let model = ScriptedLanguageModel(answer: "Hello there.")
+        let ahead = ahead(model)
+        await ahead.paused(heard: "hello there", target: outlook)
+        let tidied = await ahead.tidied("hello there", for: DictationTarget(appName: "Notes"))
+        #expect(tidied.outcome == .differentTarget)
+        #expect(tidied.result.text == "Hello there.")
+        #expect(model.requests.contains { $0.userText.contains("App: Notes") })
+    }
+
+    @Test func carryingOnAbandonsWhatWasHeardAtThePause() async {
+        let model = slowModel()
+        let ahead = ahead(model)
+        await ahead.paused(heard: "hello there", target: outlook)
+        #expect(await eventually { model.startedCount == 1 })
+        await ahead.resumed()
+        #expect(await eventually { model.cancelledCount == 1 })
+        await ahead.paused(heard: "hello there sam", target: outlook)
+        #expect(await eventually { model.startedCount == 2 })
+        await ahead.cancel()
+        #expect(await eventually { model.cancelledCount == 2 })
+    }
+
+    @Test func theSameWordsAtASecondPauseAreNotTidiedTwice() async {
+        let model = ScriptedLanguageModel(answer: "Hello there.")
+        let ahead = ahead(model)
+        await ahead.paused(heard: "hello there", target: outlook)
+        await ahead.paused(heard: "Hello there.", target: outlook)
+        let tidied = await ahead.tidied("hello there", for: outlook)
+        #expect(tidied.result.text == "Hello there.")
+        #expect(model.requests.count == 1)
+    }
+
+    @Test func anEarlyTryThatFailedIsTidiedAgain() async {
+        struct Offline: Error {}
+        let tries = Mutex(0)
+        let model = ScriptedLanguageModel { _ in
+            let attempt = tries.withLock { tries in
+                tries += 1
+                return tries
+            }
+            if attempt == 1 {
+                throw Offline()
+            }
+            return "Hello there."
+        }
+        let ahead = ahead(model)
+        await ahead.paused(heard: "hello there", target: outlook)
+        let tidied = await ahead.tidied("hello there", for: outlook)
+        #expect(tidied.outcome == .failed)
+        #expect(tidied.result.text == "Hello there.")
+        #expect(tidied.result.problem == nil)
+    }
+
+    @Test func anEarlyTryThatRunsOutOfTimeDoesNotGetTheWholeTimeAgain() async {
+        let model = ScriptedLanguageModel(answer: "Hello there.", firstTokenDelay: .seconds(60))
+        let ahead = TidyAhead(
+            tidier: DictationTidier(model: model, settings: DictationSettings(), aboutMe: ""),
+            timeLimit: { _ in .seconds(1) })
+        await ahead.paused(heard: "hello there", target: outlook)
+        let began = ContinuousClock.now
+        let tidied = await ahead.tidied("hello there", for: outlook)
+        #expect(tidied.outcome == .failed)
+        #expect(tidied.result.text == "hello there")
+        #expect(ContinuousClock.now - began < .milliseconds(1700))
+    }
+
+    @Test func pressEnterHeardAtAPauseIsLeftOutAsItIsAtTheStop() async throws {
+        let model = ScriptedLanguageModel(answer: "Send it.")
+        let ahead = ahead(model)
+        await ahead.paused(heard: "send it, press enter.", target: outlook)
+        let tidied = await ahead.tidied(PressEnter.split("Send it. Press enter").text, for: outlook)
+        #expect(tidied.result.text == "Send it.")
+        #expect(model.requests.count == 1)
+        #expect(try #require(model.requests.first).userText.hasSuffix("<transcript>\nsend it\n</transcript>"))
+    }
+
+    @Test func withoutAPauseTheWordsAreTidiedAtTheStop() async {
+        let model = ScriptedLanguageModel(answer: "Hello there.")
+        let ahead = ahead(model)
+        let tidied = await ahead.tidied("hello there", for: outlook)
+        #expect(tidied.outcome == .notStarted)
+        #expect(tidied.result.text == "Hello there.")
+        // A pause reported late, by a transcription that was still running at the stop.
+        await ahead.paused(heard: "hello there", target: outlook)
+        #expect(model.requests.count == 1)
+    }
+
+    @Test func silenceAtAPauseAsksClaudeNothing() async {
+        let model = ScriptedLanguageModel(answer: "unused")
+        let ahead = ahead(model)
+        await ahead.paused(heard: " ", target: outlook)
+        #expect(model.requests.isEmpty)
+    }
 }
 
 struct DictationRecorderTests {
@@ -164,6 +333,94 @@ struct DictationRecorderTests {
             _ = try await recorder.start { _ in }
         }
         #expect(source.stops == 1)
+    }
+
+    /// 16 kHz audio made of stretches that are loud like speech (true) or silent.
+    private func audio(_ stretches: (isLoud: Bool, seconds: Double)...) -> [Int16] {
+        stretches.flatMap { stretch in
+            [Int16](repeating: stretch.isLoud ? 3000 : 0, count: Int(stretch.seconds * Double(AudioChunk.sampleRate)))
+        }
+    }
+
+    @Test func aPauseReportsTheWordsSoFar() async throws {
+        let source = PushSource(speaker: .me, samples: audio((true, 1), (false, 1)))
+        let recorder = DictationRecorder(source: source, speech: EarlySpeech())
+        let pauses = Collected<String>()
+        _ = try await recorder.start(onLevel: { _ in }, onPause: { pauses.add($0) })
+        source.play(until: 1.0)
+        source.play(until: 1.1)
+        #expect(await eventually { pauses.all == ["1.1 s"] })
+        source.play(until: 1.6)
+        #expect(await recorder.finish() == DictationRecorder.Heard(text: "1.6 s"))
+        // The same pause is not reported again while nothing more is said.
+        #expect(pauses.all == ["1.1 s"])
+    }
+
+    @Test func wordsSaidWhileThePauseIsBeingTranscribedAreNotLeftOut() async throws {
+        let source = PushSource(speaker: .me, samples: audio((true, 1), (false, 0.2), (true, 1), (false, 1)))
+        let speech = EarlySpeech(answersWhenTold: true)
+        let recorder = DictationRecorder(source: source, speech: speech)
+        let pauses = Collected<String>()
+        let speechStarts = Collected<Bool>()
+        _ = try await recorder.start(
+            onLevel: { _ in }, onPause: { pauses.add($0) }, onSpeech: { speechStarts.add(true) })
+        source.play(until: 1.1)
+        #expect(await eventually { speech.asked.all == ["1.1 s"] })
+        source.play(until: 2.2)
+        // Once when the dictation began, and once after the pause.
+        #expect(await eventually { speechStarts.all.count == 2 })
+        speech.answer()
+        #expect(await eventually { speech.answered.all == ["1.1 s"] })
+        source.play(until: 2.3)
+        speech.answer()
+        #expect(await eventually { pauses.all == ["2.3 s"] })
+        _ = await recorder.finish()
+    }
+
+    @Test func aClickDuringThePauseOnlyDelaysIt() async throws {
+        let source = PushSource(
+            speaker: .me, samples: audio((true, 1), (false, 0.14), (true, 0.02), (false, 1)))
+        let speech = EarlySpeech(answersWhenTold: true)
+        let recorder = DictationRecorder(source: source, speech: speech)
+        let pauses = Collected<String>()
+        let speechStarts = Collected<Bool>()
+        _ = try await recorder.start(
+            onLevel: { _ in }, onPause: { pauses.add($0) }, onSpeech: { speechStarts.add(true) })
+        source.play(until: 1.1)
+        #expect(await eventually { speech.asked.all == ["1.1 s"] })
+        source.play(until: 1.3)
+        // The recorder takes a chunk once it has dealt with the one before, the click's.
+        #expect(await eventually { speech.chunks.all.count == 13 })
+        speech.answer()
+        #expect(await eventually { speech.answered.all == ["1.1 s"] })
+        source.play(until: 1.6)
+        speech.answer()
+        #expect(await eventually { pauses.all.count == 1 })
+        #expect(pauses.all != ["1.1 s"])
+        // The click is not speech: only the dictation's first words were.
+        #expect(speechStarts.all.count == 1)
+        _ = await recorder.finish()
+    }
+
+    @Test func aLongDictationIsOnlyTranscribedAtTheEnd() async throws {
+        let source = PushSource(
+            speaker: .me, samples: audio((true, DictationRecorder.longestHeardEarly), (false, 1)))
+        let speech = EarlySpeech()
+        let recorder = DictationRecorder(source: source, speech: speech)
+        _ = try await recorder.start(onLevel: { _ in }, onPause: { _ in })
+        source.play(until: DictationRecorder.longestHeardEarly + 1)
+        #expect(await recorder.finish().text == "121.0 s")
+        #expect(speech.asked.all.isEmpty)
+    }
+
+    @Test func nothingIsTranscribedEarlyWithNobodyToTell() async throws {
+        let source = PushSource(speaker: .me, samples: audio((true, 1), (false, 1)))
+        let speech = EarlySpeech()
+        let recorder = DictationRecorder(source: source, speech: speech)
+        _ = try await recorder.start { _ in }
+        source.play(until: 2)
+        #expect(await recorder.finish().text == "2.0 s")
+        #expect(speech.asked.all.isEmpty)
     }
 }
 
@@ -206,6 +463,72 @@ private final class StartingSource: AudioCaptureSource, Sendable {
     }
 
     func stop() {}
+}
+
+/// A recognizer that can say what it has heard so far: the length of the audio, as
+/// "1.5 s". With `answersWhenTold` each answer waits for the test's `answer()`, as a
+/// transcription takes time and more audio arrives meanwhile.
+private final class EarlySpeech: SpeechToTextProvider, Sendable {
+    let displayName = "early"
+    let answersWhenTold: Bool
+    /// What had been heard each time the stream was asked, and each time it answered.
+    let asked = Collected<String>()
+    let answered = Collected<String>()
+    /// The length of each chunk the stream was sent.
+    let chunks = Collected<Int>()
+    fileprivate let tellings: AsyncStream<Void>
+    private let teller: AsyncStream<Void>.Continuation
+
+    init(answersWhenTold: Bool = false) {
+        self.answersWhenTold = answersWhenTold
+        (tellings, teller) = AsyncStream<Void>.makeStream()
+    }
+
+    func answer() {
+        teller.yield()
+    }
+
+    func openStream(for speaker: Speaker) async throws -> any SpeechStream {
+        EarlyStream(speech: self)
+    }
+}
+
+private final class EarlyStream: EarlySpeechStream, Sendable {
+    let events: AsyncThrowingStream<SpeechEvent, any Error>
+    private let output: AsyncThrowingStream<SpeechEvent, any Error>.Continuation
+    private let speech: EarlySpeech
+    private let samples = Mutex(0)
+
+    init(speech: EarlySpeech) {
+        (events, output) = AsyncThrowingStream<SpeechEvent, any Error>.makeStream()
+        self.speech = speech
+    }
+
+    private var heard: String {
+        String(format: "%.1f s", Double(samples.withLock { $0 }) / Double(AudioChunk.sampleRate))
+    }
+
+    func send(_ chunk: AudioChunk) async throws {
+        samples.withLock { $0 += chunk.samples.count }
+        speech.chunks.add(chunk.samples.count)
+    }
+
+    func heardSoFar() async throws -> String {
+        let heard = heard
+        speech.asked.add(heard)
+        if speech.answersWhenTold {
+            for await _ in speech.tellings {
+                break
+            }
+        }
+        speech.answered.add(heard)
+        return heard
+    }
+
+    func finish() async {
+        output.yield(SpeechEvent(kind: .final, text: heard))
+        output.finish()
+    }
 }
 
 /// Recognises each chunk as one word, "chunk1", "chunk2" and so on.

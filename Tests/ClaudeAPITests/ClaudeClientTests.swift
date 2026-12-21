@@ -7,6 +7,8 @@ import Testing
 struct ClaudeClientTests {
     static let fastTiming = ClaudeClient.Timing(
         responseTimeout: .seconds(10), retryDelay: .zero, maxRetryAfter: .seconds(2), warmUpInterval: .seconds(60))
+    /// What `SSE.messageStart()` says the prompt cost to read.
+    static let started = ModelEvent.started(TokenUsage(inputTokens: 10, outputTokens: 1))
 
     let request = ModelRequest(
         settings: ModelSettings(model: "claude-haiku-5-5", effort: "low", thinking: .off, maxTokens: 600),
@@ -44,7 +46,7 @@ struct ClaudeClientTests {
         #expect(error == nil)
         #expect(
             events == [
-                .accepted, .text("Tell them "), .text("yes."),
+                .accepted, Self.started, .text("Tell them "), .text("yes."),
                 .finished(TokenUsage(inputTokens: 10, outputTokens: 7), stopReason: "end_turn"),
             ])
         #expect(transport.requests.count == 1)
@@ -90,7 +92,7 @@ struct ClaudeClientTests {
         ])
         let (events, error) = await run(client(transport))
         #expect(error == nil)
-        #expect(events.prefix(2) == [.accepted, .text("Fine.")])
+        #expect(events.prefix(3) == [.accepted, Self.started, .text("Fine.")])
         #expect(transport.requests.count == 2)
     }
 
@@ -129,7 +131,7 @@ struct ClaudeClientTests {
             .connectionFailure(FakeTransportError.connectionReset),
             .response(status: 200, lines: SSE.answer(["Back."])),
         ])
-        #expect(await run(client(transport)).events.prefix(2) == [.accepted, .text("Back.")])
+        #expect(await run(client(transport)).events.prefix(3) == [.accepted, Self.started, .text("Back.")])
         #expect(transport.requests.count == 2)
     }
 
@@ -154,7 +156,7 @@ struct ClaudeClientTests {
         let (events, error) = await run(client(transport))
         #expect(error == nil)
         // Each attempt was accepted; the session times the one that answered.
-        #expect(events.prefix(3) == [.accepted, .accepted, .text("Second try.")])
+        #expect(events.prefix(5) == [.accepted, Self.started, .accepted, Self.started, .text("Second try.")])
     }
 
     @Test func errorAfterTextIsNeverRetried() async {
@@ -165,7 +167,7 @@ struct ClaudeClientTests {
             .response(status: 200, lines: SSE.answer(["Should not be sent."])),
         ])
         let (events, error) = await run(client(transport))
-        #expect(events == [.accepted, .text("Half an")])
+        #expect(events == [.accepted, Self.started, .text("Half an")])
         guard case .network = error as? ClaudeError else {
             Issue.record("expected a network error, got \(String(describing: error))")
             return

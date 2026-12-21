@@ -210,6 +210,9 @@ public struct DictationSettings: Sendable, Codable, Equatable {
     public var recognizer = "parakeet"
     /// Tidy the words with Claude before typing them. Off types what was heard.
     public var tidy = true
+    /// Start tidying at each pause instead of waiting for the stop, so the text arrives
+    /// sooner. What is typed is the same; pauses you carry on from cost a little extra.
+    public var tidyAhead = true
     /// Sonnet, not Haiku: Haiku keeps the sentences a speaker abandons and restarts, and
     /// once filled one in with words never said. Sonnet is as quick here.
     public var model = ModelSettings(model: "claude-sonnet-5-5", effort: "low", thinking: .off, maxTokens: 4000)

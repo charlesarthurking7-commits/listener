@@ -44,23 +44,32 @@ struct DictateCommand: AsyncParsableCommand {
 
     func run() async throws {
         let settings = try options.loadSettings().settings
+        let model = settings.dictation.tidy ? SessionFactory.languageModel(StandardSecrets.chain()) : nil
+        let ahead = TidyAhead(
+            tidier: DictationTidier(model: model, settings: settings.dictation, aboutMe: settings.answers.context))
+        let target = DictationTarget(
+            appName: app, windowTitle: window, textBeforeCursor: before, textAfterCursor: after)
         let heard: String
+        // The stop is the moment to time from, as it is when dictating in the app.
+        var stopped: ContinuousClock.Instant?
         if let text {
             heard = text
         } else {
-            heard = try await record(settings)
+            let onPause: @Sendable (String) async -> Void = { await ahead.paused(heard: $0, target: target) }
+            if let model {
+                Task { await model.warmUp() }
+            }
+            (heard, stopped) = try await record(
+                settings, onPause: model != nil && settings.dictation.tidyAhead ? onPause : nil,
+                onSpeech: { await ahead.resumed() })
         }
         Console.write("Heard:\n\(heard)\n\n")
         let (words, pressesEnter) = PressEnter.split(heard)
 
-        let tidier = DictationTidier(
-            model: SessionFactory.languageModel(StandardSecrets.chain()), settings: settings.dictation,
-            aboutMe: settings.answers.context)
         let started = ContinuousClock.now
-        let target = DictationTarget(
-            appName: app, windowTitle: window, textBeforeCursor: before, textAfterCursor: after)
-        let result = await tidier.tidy(words, for: target)
-        let elapsed = (ContinuousClock.now - started).inSeconds * 1000
+        let tidied = await ahead.tidied(words, for: target)
+        let result = tidied.result
+        let finished = ContinuousClock.now
         Console.write("Typed:\n\(before ?? "")\(result.text)\(after ?? "")\n\n")
         if pressesEnter {
             Console.write("Then presses Return.\n\n")
@@ -71,7 +80,15 @@ struct DictateCommand: AsyncParsableCommand {
         if settings.dictation.formattedLists, let html = DictationFormatting.html(for: result.text) {
             Console.write("Formatted:\n\(html)\n\n")
         }
-        var details = ["tidied in \(DisplayFormat.latency(milliseconds: elapsed))"]
+        func since(_ instant: ContinuousClock.Instant) -> String {
+            DisplayFormat.latency(milliseconds: (finished - instant).inSeconds * 1000)
+        }
+        var details: [String]
+        if let stopped {
+            details = ["typed \(since(stopped)) after stopping", tidied.outcome.description]
+        } else {
+            details = ["tidied in \(since(started))"]
+        }
         if let usage = result.usage, let price = settings.prices.models[settings.dictation.model.model] {
             details.append("\(usage.promptTokens) tokens in, \(usage.outputTokens) out")
             details.append(DisplayFormat.preciseCost(price.cost(of: usage)))
@@ -79,7 +96,11 @@ struct DictateCommand: AsyncParsableCommand {
         Console.error(details.joined(separator: ", "))
     }
 
-    private func record(_ settings: Settings) async throws -> String {
+    /// What was heard, and when the recording was stopped.
+    private func record(
+        _ settings: Settings, onPause: (@Sendable (String) async -> Void)?,
+        onSpeech: @escaping @Sendable () async -> Void
+    ) async throws -> (String, ContinuousClock.Instant) {
         let source: any AudioCaptureSource
         var length: Duration?
         if let file {
@@ -97,7 +118,7 @@ struct DictateCommand: AsyncParsableCommand {
         }
         let speech = try DictationSpeech.provider(settings: settings, parakeet: parakeet)
         let recorder = DictationRecorder(source: source, speech: speech)
-        let info = try await recorder.start { _ in }
+        let info = try await recorder.start(onLevel: { _ in }, onPause: onPause, onSpeech: onSpeech)
         if let length {
             Console.error("Dictating \(info.device)…")
             try await Task.sleep(for: length)
@@ -114,6 +135,6 @@ struct DictateCommand: AsyncParsableCommand {
         if let problem = heard.problem {
             Console.error("Speech recognition stopped early: \(problem)")
         }
-        return heard.text
+        return (heard.text, stopped)
     }
 }

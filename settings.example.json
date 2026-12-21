@@ -90,6 +90,7 @@
     "microphone": "built-in",
     "recognizer": "parakeet",
     "tidy": true,
+    "tidyAhead": true,
     "model": {
       "model": "claude-sonnet-5-5",
       "effort": "low",

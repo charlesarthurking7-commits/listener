@@ -223,9 +223,15 @@ public final class ClaudeClient: LanguageModelProvider {
         }
         emit(.accepted)
         var parser = MessageStreamParser()
+        var hasStarted = false
         do {
             for try await line in response.lines {
-                if let event = try parser.consume(line) {
+                let event = try parser.consume(line)
+                if parser.hasStarted, !hasStarted {
+                    hasStarted = true
+                    emit(.started(parser.usage))
+                }
+                if let event {
                     emit(event)
                 }
                 if parser.isFinished {

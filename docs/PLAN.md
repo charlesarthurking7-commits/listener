@@ -378,6 +378,75 @@ talk from YouTube (59:47):
   each with its time. A call's action items and follow-up email have no place here. The
   hour cost $0.07 on Sonnet (21k tokens in, 2.5k out).
 
+### 2.14 Dictation: tidied ahead of the stop
+A dictation is typed when Claude has tidied it, and Claude is nearly all of the wait. On
+21 December 2026 four real dictations of 20 to 74 words took 1.4 to 2.8 s from the stop
+to the text, and recognising the speech was 0.2 to 0.5 s of that. The same request sent
+ten times took 1.43 to 1.74 s, so sending each one twice and taking the faster would gain
+nothing, and a faster model costs accuracy (see `DictationSettings.model`). What is left
+is to ask sooner: people finish speaking some while before they press fn.
+
+- **At each pause**, 100 ms of quiet after speech, Parakeet transcribes the audio so far
+  on a recognizer of its own. If no sound came while it did, those words go to Claude
+  (`TidyAhead`). Speech starting again cancels the request.
+- **At the stop** the whole recording is transcribed, and that transcript decides. If it
+  has the words the pause had, capitals and sentence punctuation aside, and the cursor
+  is where it was, the pause's text is typed when it arrives. Otherwise the words are
+  tidied afresh, in what is left of the time a tidy is allowed.
+
+So what is typed is always a tidy of the words the whole recording gave, and the pause's
+transcript only has to predict them. It does: 40 fixture clips cut 0.12 and 0.25 s after
+the last word, each against the same clip with 0.45 to 1.4 s of quiet or a key click at
+the end, had the same words in 296 of 320 pairs, and the same text, character for
+character, in 251. Neither version is the better one. Against the scripts, with
+punctuation counted, the short tails made 9.5 to 9.7% errors and the long ones 9.1 to
+10.2%, and in the 45 pairs that differed only in punctuation and capitals the pause's
+text had 174 errors to the stop's 188. Tidied three times each, the 20 distinct pairs
+came out with 68.7 errors from the pause's transcript and 68.3 from the stop's in 808
+words and marks, and one transcript tidied three times gave the same text all three
+times in 13 cases of 27, so the difference is well inside Claude's own. A miss costs the
+head start and nothing else.
+
+Measured through `listener dictate --file` at the speed the clips were spoken, on five
+clips of 3 to 7 s and four of 17 to 31 s, each stopped 0.25 to 1.4 s after its last
+word. Medians, from the stop to the text:
+
+| Quiet before the stop | Short, at the stop | Short, ahead | Long, at the stop | Long, ahead |
+|---|---|---|---|---|
+| 0.25 s | 1.30 s | 1.15 s | 1.69 s | 1.53 s |
+| 0.45 s | 1.30 s | 0.92 s | 1.90 s | 1.21 s |
+| 0.8 s | 1.47 s | 0.59 s | 1.92 s | 1.02 s |
+| 1.4 s | 1.38 s | 0.24 s | 1.64 s | 0.28 s |
+
+The early text was used in 35 of the 36 runs; in the other Parakeet heard a name
+differently at the stop. The saving is the quiet before the stop, less the 0.1 to 0.2 s
+it takes to see a pause and whatever transcribing at the pause takes longer than at the
+stop. The stop's own transcription was no slower for the one running at the pause: 0.08
+against 0.09 s on the short clips, 0.15 against 0.22 s on the long. Stopped 0.12 s after
+the last word, with the pause's transcription still running, the three longest clips
+took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
+
+- **The cache pays for it.** The instructions are about 1,300 tokens and the same for
+  every dictation, so they are cached: a tidy that reads them cost $0.0007 to $0.0013
+  where it cost $0.0035 to $0.0047. A request cancelled when speech starts again costs
+  what the model had read, about $0.0003. The long clips have silences of several
+  seconds, in which a whole tidy was written and thrown away, and cost $0.0031 with
+  their early tries. Cached and uncached requests were equally quick, so nothing is
+  warmed ahead.
+- **Abandoned requests are counted.** A request is paid for once the model has read the
+  prompt, which `ModelEvent.started` reports with the tokens read, so the cost of a
+  dictation that is typed includes the tries that came to nothing.
+- **A slow front app is asked once.** The cursor's surroundings are read at each pause,
+  2 to 6 ms on the main thread. An app that takes over 50 ms is not asked again until
+  the stop.
+- **Not past two minutes.** Transcribing that much takes most of a second at every
+  pause, for a head start few pauses are long enough to give.
+- **Not done:** sending each request twice and taking the faster (ten identical requests
+  took 1.43 to 1.74 s); transcribing only the audio since the last pause and joining
+  the pieces (the same words as the whole in 3 clips of 9); typing the words as heard
+  and replacing them with the tidied text (most dictation goes into a terminal, which
+  can't dependably take text back); a faster model; stopping by itself after a silence.
+
 ## 3. Architecture
 
 ### 3.1 Modules
@@ -390,6 +459,7 @@ ListenerCore  (Foundation only, builds and tests on Linux)
   Transcript/     Turn, TranscriptSnapshot, TurnDetector, ConversationScript
   Answering/      LanguageModelProvider protocol, PromptBuilder, TranscriptWindow
   Dictation/      FnTapDetector, DictationRecorder, DictationTidier (the clean-up prompt),
+                  TidyAhead (tidying at each pause, checked at the stop),
                   DictationFormatting (lists as HTML), PressEnter (the spoken Return),
                   CorrectionFinder and LearnedDictionary (words learned from
                   corrections), DictationStats
@@ -452,7 +522,8 @@ way as live.
 The seams are protocols in ListenerCore: `AudioCaptureSource`
 (`Audio/AudioCaptureSource.swift`), `SpeechToTextProvider` and `SpeechStream`
 (`Transcription/SpeechToText.swift`), and `LanguageModelProvider`
-(`Answering/LanguageModel.swift`).
+(`Answering/LanguageModel.swift`). A `SpeechStream` that can say what it has heard before
+it finishes is an `EarlySpeechStream`, which is what lets a dictation be tidied ahead.
 
 Swapping Google for Deepgram is a new `SpeechToTextProvider`. Moving Claude to Vertex
 AI is a new `LanguageModelProvider` (different base URL, auth and model naming) chosen
@@ -499,8 +570,9 @@ in `session.json`.
 
 The main window's sidebar shows one figure for the month: calls, recordings and
 dictation together, with the parts a click away (`MonthSpending`). A recording's cost is
-its summary, since it is transcribed on the Mac. A dictation's is its tidying, added to
-the day's count in `dictation-stats.json` as it is typed.
+its summary, since it is transcribed on the Mac. A dictation's is its tidying, with the
+requests abandoned at pauses, added to the day's count in `dictation-stats.json` as it
+is typed. One thrown away with Escape is not counted.
 
 Rough cost of a one-hour call with Google speech-to-text:
 
@@ -535,7 +607,8 @@ The LLM side is cheap enough that cost should not steer prompt design; latency s
   and is not written to disk; the saved answer only records that it had one.
 - Dictation keeps no audio and nothing you dictate on disk. Its audio stays on the Mac
   (Parakeet or Apple, both on-device); the words, the app's name, its window title and up
-  to 500 characters either side of the cursor go to Claude for tidying. After a paste the
+  to 500 characters either side of the cursor go to Claude for tidying, from the first
+  pause on, so a dictation thrown away with Escape may have been sent in part. After a paste the
   field is read for a minute, on the Mac only, to learn corrected names into
   `dictionary.txt`; only the learned words are sent, with later dictations. For the
   stats, `dictation-stats.json` keeps per-day counts of dictations, words and seconds,

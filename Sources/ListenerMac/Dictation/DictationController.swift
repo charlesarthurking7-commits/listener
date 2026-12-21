@@ -27,6 +27,9 @@ final class DictationController {
     static let noteDuration: Duration = .seconds(3)
     /// Long enough to read the word and reach Undo.
     static let learnedDuration: Duration = .seconds(6)
+    /// Reading the cursor's surroundings takes an app a few milliseconds. One that takes
+    /// this long is struggling, and is not asked again at every pause.
+    static let slowTargetRead: Duration = .milliseconds(50)
 
     private(set) var phase = Phase.idle
     /// How loud the microphone is, from 0 to 1, while listening.
@@ -39,6 +42,8 @@ final class DictationController {
     @ObservationIgnored private var monitor: FnKeyMonitor?
     @ObservationIgnored private var settings: Settings
     @ObservationIgnored private var recorder: DictationRecorder?
+    @ObservationIgnored private var ahead: TidyAhead?
+    @ObservationIgnored private var isTargetSlowToRead = false
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var lengthLimit: Task<Void, Never>?
@@ -143,14 +148,28 @@ final class DictationController {
         let recorder = DictationRecorder(
             source: LiveAudioSources.dictationMicrophone(settings: settings.dictation), speech: speech)
         self.recorder = recorder
+        let model = settings.dictation.tidy ? languageModel() : nil
+        let ahead = TidyAhead(
+            tidier: DictationTidier(
+                model: model, settings: settings.dictation, aboutMe: settings.answers.context,
+                learned: dictionary.promptTerms))
+        self.ahead = ahead
         let onLevel: @Sendable (Double) -> Void = { [weak self] dbfs in
             Task { @MainActor in
                 self?.hear(dbfs, generation: generation)
             }
         }
+        isTargetSlowToRead = false
+        let onPause: @Sendable (String) async -> Void = { [weak self] heard in
+            if let target = await self?.targetAtPause(generation: generation) {
+                await ahead.paused(heard: heard, target: target)
+            }
+        }
+        let tidiesAhead = model != nil && settings.dictation.tidyAhead
         starting = Task {
             do {
-                let info = try await recorder.start(onLevel: onLevel)
+                let info = try await recorder.start(
+                    onLevel: onLevel, onPause: tidiesAhead ? onPause : nil, onSpeech: { await ahead.resumed() })
                 let readyMs = Int((ContinuousClock.now - pressedAt).inSeconds * 1000)
                 Log.dictation.info(
                     "Dictating from \(info.device, privacy: .private), recognizer ready in \(readyMs) ms")
@@ -164,7 +183,7 @@ final class DictationController {
                 show("Dictation could not start: \(ErrorText.describe(error))")
             }
         }
-        if settings.dictation.tidy, let model = languageModel() {
+        if let model {
             Task { await model.warmUp() }
         }
         lengthLimit = Task {
@@ -176,7 +195,7 @@ final class DictationController {
     }
 
     func stop() {
-        guard phase == .listening, let recorder else {
+        guard phase == .listening, let recorder, let ahead else {
             return
         }
         let generation = generation
@@ -203,10 +222,8 @@ final class DictationController {
                 Log.dictation.error("Speech recognition stopped early: \(problem, privacy: .public)")
             }
             let (words, pressesEnter) = PressEnter.split(heard.text)
-            let tidier = DictationTidier(
-                model: languageModel(), settings: settings.dictation, aboutMe: settings.answers.context,
-                learned: dictionary.promptTerms)
-            let result = await tidier.tidy(words, for: destination.target)
+            let tidied = await ahead.tidied(words, for: destination.target)
+            let result = tidied.result
             guard generation == self.generation else {
                 return
             }
@@ -216,7 +233,7 @@ final class DictationController {
                 Log.dictation.error("Typed the words as heard: \(problem, privacy: .public)")
             }
             log(
-                heard: words, typed: result, pressesEnter: pressesEnter, settling: settledAt - stoppedAt,
+                heard: words, typed: tidied, pressesEnter: pressesEnter, settling: settledAt - stoppedAt,
                 total: ContinuousClock.now - stoppedAt)
             guard !result.text.isEmpty else {
                 if pressesEnter {
@@ -244,6 +261,18 @@ final class DictationController {
         }
     }
 
+    /// Where the cursor is at a pause, for tidying ahead. The stop checks it is still
+    /// there. Nil when the dictation is over or the app in front is slow to say.
+    private func targetAtPause(generation: Int) -> DictationTarget? {
+        guard generation == self.generation, !isTargetSlowToRead else {
+            return nil
+        }
+        let began = ContinuousClock.now
+        let target = DictationTargets.current().target
+        isTargetSlowToRead = ContinuousClock.now - began > Self.slowTargetRead
+        return target
+    }
+
     /// Escape: nothing is typed.
     func cancel() {
         guard isActive else {
@@ -255,10 +284,11 @@ final class DictationController {
         lengthLimit?.cancel()
         work?.cancel()
         if let recorder {
-            let starting = starting
+            let (starting, ahead) = (starting, ahead)
             Task {
                 await starting?.value
                 await recorder.cancel()
+                await ahead?.cancel()
             }
         }
         recorder = nil
@@ -405,21 +435,22 @@ final class DictationController {
         return model
     }
 
-    /// What Claude's tidying cost, in dollars. Nothing when the words were typed as heard.
+    /// What Claude's tidying cost, in dollars, with the tries that came to nothing.
     private func cost(of typed: DictationTidier.Result) -> Double {
         typed.usage.flatMap { settings.prices.models[settings.dictation.model.model]?.cost(of: $0) } ?? 0
     }
 
+    /// Counts and timings only, kept in the log so that speed can be compared over weeks.
     private func log(
-        heard: String, typed: DictationTidier.Result, pressesEnter: Bool, settling: Duration, total: Duration
+        heard: String, typed: TidyAhead.Tidied, pressesEnter: Bool, settling: Duration, total: Duration
     ) {
         let words = DictationTidier.wordCount(heard)
         let settlingMs = Int(settling.inSeconds * 1000)
         let totalMs = Int(total.inSeconds * 1000)
-        let dollars = String(format: "%.5f", cost(of: typed))
+        let dollars = String(format: "%.5f", cost(of: typed.result))
         let thenReturn = pressesEnter ? " and pressed Return" : ""
-        Log.dictation.info(
-            "Dictated \(words) words\(thenReturn, privacy: .public): settled \(settlingMs) ms, typed \(totalMs) ms after stop, $\(dollars, privacy: .public)"
+        Log.dictation.notice(
+            "Dictated \(words) words\(thenReturn, privacy: .public): settled \(settlingMs) ms, typed \(totalMs) ms after stop, \(typed.outcome.description, privacy: .public), $\(dollars, privacy: .public)"
         )
     }
 }

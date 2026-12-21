@@ -19,6 +19,7 @@ public final class ScriptedLanguageModel: LanguageModelProvider, Sendable {
     private struct State {
         var requests: [ModelRequest] = []
         var warmUps = 0
+        var started = 0
         var finished = 0
         var cancelled = 0
     }
@@ -50,6 +51,8 @@ public final class ScriptedLanguageModel: LanguageModelProvider, Sendable {
     /// Every request so far, oldest first.
     public var requests: [ModelRequest] { state.withLock { $0.requests } }
     public var warmUpCount: Int { state.withLock { $0.warmUps } }
+    /// Streams that got as far as the model reading the prompt.
+    public var startedCount: Int { state.withLock { $0.started } }
     /// Streams that ran to their final event.
     public var finishedCount: Int { state.withLock { $0.finished } }
     /// Streams the consumer abandoned before they finished.
@@ -68,13 +71,17 @@ public final class ScriptedLanguageModel: LanguageModelProvider, Sendable {
                 try await Task.sleep(for: firstTokenDelay)
                 let text = try reply(request)
                 let tokens = Self.tokens(of: text)
+                let usage = usage ?? Self.estimatedUsage(request: request, outputTokens: tokens.count)
+                var read = usage
+                read.outputTokens = 0
+                continuation.yield(.started(read))
+                state.withLock { $0.started += 1 }
                 for (index, token) in tokens.enumerated() {
                     if index > 0 {
                         try await Task.sleep(for: tokenInterval)
                     }
                     continuation.yield(.text(token))
                 }
-                let usage = usage ?? Self.estimatedUsage(request: request, outputTokens: tokens.count)
                 continuation.yield(.finished(usage, stopReason: stopReason))
                 continuation.finish()
                 state.withLock { $0.finished += 1 }

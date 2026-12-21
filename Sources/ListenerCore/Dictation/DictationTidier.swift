@@ -31,6 +31,7 @@ public struct DictationTidier: Sendable {
         public var text: String
         /// Why the words as heard were used instead of a tidied version, if they were.
         public var problem: String?
+        /// What Claude was paid, which a request that failed or was abandoned can still cost.
         public var usage: TokenUsage?
     }
 
@@ -71,17 +72,17 @@ public struct DictationTidier: Sendable {
         }
         let request = Self.request(
             heard: heard, target: target, settings: settings, aboutMe: aboutMe, learned: learned)
-        do {
-            let (reply, usage) = try await Self.complete(request, model: model, within: limit)
-            guard let text = Self.typed(reply, heard: heard) else {
-                return Result(
-                    text: Self.fitted(heard, into: target), problem: "The tidied text did not match what was said.",
-                    usage: usage)
-            }
-            return Result(text: Self.fitted(text, into: target), usage: usage)
-        } catch {
-            return Result(text: Self.fitted(heard, into: target), problem: ErrorText.describe(error))
+        let reply = await Self.complete(request, model: model, within: limit)
+        if let error = reply.error {
+            return Result(
+                text: Self.fitted(heard, into: target), problem: ErrorText.describe(error), usage: reply.usage)
         }
+        guard let text = Self.typed(reply.text, heard: heard) else {
+            return Result(
+                text: Self.fitted(heard, into: target), problem: "The tidied text did not match what was said.",
+                usage: reply.usage)
+        }
+        return Result(text: Self.fitted(text, into: target), usage: reply.usage)
     }
 
     /// Spaces the text against what is either side of the cursor, so it never runs into
@@ -131,33 +132,66 @@ public struct DictationTidier: Sendable {
         text.split(whereSeparator: { $0.isWhitespace }).count
     }
 
+    /// What the model wrote and what that cost. A reply with an error is not to be typed,
+    /// but it cost whatever the model had read and written by then.
+    private struct Reply: Sendable {
+        var text = ""
+        var usage: TokenUsage?
+        var error: (any Error)?
+    }
+
     private static func complete(
         _ request: ModelRequest, model: any LanguageModelProvider, within limit: Duration
-    ) async throws -> (String, TokenUsage?) {
-        try await withThrowingTaskGroup(of: (String, TokenUsage?).self) { group in
+    ) async -> Reply {
+        await withTaskGroup(of: Reply?.self) { group in
             group.addTask {
-                var reply = ""
-                var usage: TokenUsage?
-                for try await event in model.stream(request) {
-                    switch event {
-                    case .accepted: break
-                    case .text(let text): reply += text
-                    case .finished(let final, let stopReason):
-                        usage = final
-                        if stopReason == "max_tokens" {
-                            throw DictationTidierError.cutShort
-                        }
-                    }
+                // Abandoned before it began: nothing is sent.
+                guard !Task.isCancelled else {
+                    return Reply(error: CancellationError())
                 }
-                return (reply, usage)
+                return await read(model.stream(request))
             }
             group.addTask {
-                try await Task.sleep(for: limit)
-                throw DictationTidierError.tooSlow
+                try? await Task.sleep(for: limit)
+                return nil
             }
             defer { group.cancelAll() }
-            return try await group.next()!
+            if let reply = await group.next()! {
+                return reply
+            }
+            // Time is up, unless it was the caller who gave up. Either way the reply ends here.
+            let isTooSlow = !Task.isCancelled
+            group.cancelAll()
+            var reply = await group.next()! ?? Reply()
+            if isTooSlow, reply.error is CancellationError {
+                reply.error = DictationTidierError.tooSlow
+            }
+            return reply
         }
+    }
+
+    private static func read(_ events: AsyncThrowingStream<ModelEvent, any Error>) async -> Reply {
+        var reply = Reply()
+        do {
+            for try await event in events {
+                switch event {
+                case .accepted: break
+                case .started(let read): reply.usage = read
+                case .text(let text): reply.text += text
+                case .finished(let usage, let stopReason):
+                    reply.usage = usage
+                    if stopReason == "max_tokens" {
+                        reply.error = DictationTidierError.cutShort
+                    }
+                    return reply
+                }
+            }
+            // A stream ends without its last event only when it is cancelled.
+            reply.error = CancellationError()
+        } catch {
+            reply.error = error
+        }
+        return reply
     }
 
     // MARK: Prompt
@@ -165,9 +199,11 @@ public struct DictationTidier: Sendable {
     public static func request(
         heard: String, target: DictationTarget, settings: DictationSettings, aboutMe: String, learned: [String] = []
     ) -> ModelRequest {
+        // The instructions are the same for every dictation, so they are read from the cache.
         ModelRequest(
             settings: settings.model,
             system: system(settings: settings, aboutMe: aboutMe, learned: learned),
+            cacheSystem: true,
             user: [PromptBlock(targetSection(target) + "<transcript>\n\(heard)\n</transcript>")]
         )
     }

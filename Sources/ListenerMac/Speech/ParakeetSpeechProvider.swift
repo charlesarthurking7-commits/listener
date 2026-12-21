@@ -9,7 +9,8 @@ import Synchronization
 ///
 /// It transcribes a stretch of audio at once rather than streaming, about 150 times
 /// faster than real time, so a stream holds the dictation and transcribes it whole when
-/// it finishes: a few hundred milliseconds even for a minute of speech.
+/// it finishes: a few hundred milliseconds even for a minute of speech. Asked what it
+/// has heard so far, it transcribes what it holds in the same way.
 ///
 /// The model (about 600 MB) downloads once from Hugging Face and loads in the
 /// background. A stream asked for before it is ready fails at once, so dictation can
@@ -28,10 +29,10 @@ public final class ParakeetSpeechProvider: SpeechToTextProvider {
     }
 
     public func openStream(for speaker: ListenerCore.Speaker) async throws -> any SpeechStream {
-        guard let manager = await model.loadedRecognizers()?.dictation else {
+        guard let recognizers = await model.loadedRecognizers() else {
             throw ParakeetError.notReady
         }
-        return ParakeetStream(manager: manager)
+        return ParakeetStream(manager: recognizers.dictation, earlyManager: recognizers.early)
     }
 }
 
@@ -113,10 +114,13 @@ public enum ParakeetError: Error, CustomStringConvertible {
 
 /// Loads the model once for the whole app, however many ask. It is about 600 MB in
 /// memory, so dictation and imports share it: each has a recognizer of its own on the
-/// same loaded model, and a long recording never keeps a dictation waiting.
+/// same loaded model, and a long recording never keeps a dictation waiting. Nor does a
+/// dictation's last pause keep its stop waiting.
 private actor ParakeetModel {
     struct Recognizers: Sendable {
         let dictation: AsrManager
+        /// For what a dictation has heard so far, while `dictation` waits for the stop.
+        let early: AsrManager
         let files: AsrManager
     }
 
@@ -175,20 +179,24 @@ private actor ParakeetModel {
         try await dictation.loadModels(models)
         let seconds = (ContinuousClock.now - started).inSeconds
         Log.speech.notice("Parakeet Ultra ready after \(seconds, format: .fixed(precision: 1)) s")
-        return Recognizers(dictation: dictation, files: AsrManager(config: .default, models: models))
+        return Recognizers(
+            dictation: dictation, early: AsrManager(config: .default, models: models),
+            files: AsrManager(config: .default, models: models))
     }
 }
 
 /// Holds a dictation's audio and transcribes it whole when the stream finishes.
-private final class ParakeetStream: SpeechStream, Sendable {
+private final class ParakeetStream: EarlySpeechStream, Sendable {
     let events: AsyncThrowingStream<SpeechEvent, any Error>
     private let output: AsyncThrowingStream<SpeechEvent, any Error>.Continuation
     private let manager: AsrManager
+    private let earlyManager: AsrManager
     private let samples = Mutex<[Float]>([])
 
-    init(manager: AsrManager) {
+    init(manager: AsrManager, earlyManager: AsrManager) {
         (events, output) = AsyncThrowingStream<SpeechEvent, any Error>.makeStream()
         self.manager = manager
+        self.earlyManager = earlyManager
     }
 
     func send(_ chunk: AudioChunk) async throws {
@@ -197,27 +205,33 @@ private final class ParakeetStream: SpeechStream, Sendable {
         }
     }
 
+    func heardSoFar() async throws -> String {
+        try await transcribe(with: earlyManager)?.text ?? ""
+    }
+
     func finish() async {
-        var audio = samples.withLock { $0 }
-        guard !audio.isEmpty else {
-            output.finish()
-            return
-        }
-        // Parakeet refuses less than 0.3 s; silence makes up a short "Yes." to a second.
-        if audio.count < AudioChunk.sampleRate {
-            audio += [Float](repeating: 0, count: AudioChunk.sampleRate - audio.count)
-        }
         do {
-            var state = try TdtDecoderState(decoderLayers: AsrModelVersion.ultra.decoderLayers)
-            let result = try await manager.transcribe(audio, decoderState: &state, language: .english)
-            let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty {
-                output.yield(
-                    SpeechEvent(kind: .final, text: text, audioStart: 0, audioEnd: result.duration))
+            if let heard = try await transcribe(with: manager), !heard.text.isEmpty {
+                output.yield(SpeechEvent(kind: .final, text: heard.text, audioStart: 0, audioEnd: heard.duration))
             }
             output.finish()
         } catch {
             output.finish(throwing: error)
         }
+    }
+
+    /// The audio held so far as text, or nil when there is none yet.
+    private func transcribe(with manager: AsrManager) async throws -> (text: String, duration: Double)? {
+        var audio = samples.withLock { $0 }
+        guard !audio.isEmpty else {
+            return nil
+        }
+        // Parakeet refuses less than 0.3 s; silence makes up a short "Yes." to a second.
+        if audio.count < AudioChunk.sampleRate {
+            audio += [Float](repeating: 0, count: AudioChunk.sampleRate - audio.count)
+        }
+        var state = try TdtDecoderState(decoderLayers: AsrModelVersion.ultra.decoderLayers)
+        let result = try await manager.transcribe(audio, decoderState: &state, language: .english)
+        return (result.text.trimmingCharacters(in: .whitespacesAndNewlines), result.duration)
     }
 }
