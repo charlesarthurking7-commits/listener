@@ -25,10 +25,31 @@ struct FnTapDetectorTests {
         #expect(taps([(.fnDown, 0), (.fnUp, 0.1), (.fnDown, 0.6), (.fnUp, 0.7)]) == [.single, .single])
     }
 
+    @Test func aDoubleTapIsReportedAsTheSecondPressBegins() {
+        #expect(taps([(.fnDown, 0), (.fnUp, 0.1), (.fnDown, 0.3)]) == [.single, .double])
+        // However long that press then lasts, letting go is not a tap or a hold of its own.
+        #expect(taps([(.fnDown, 0), (.fnUp, 0.1), (.fnDown, 0.3), (.fnUp, 0.9)]) == [.single, .double])
+    }
+
+    @Test func aSecondPressUsedWithAnotherKeyTakesTheDoubleTapBack() {
+        let inputs: [(FnTapDetector.Input, Double)] = [
+            (.fnDown, 0), (.fnUp, 0.1), (.fnDown, 0.3), (.otherKey, 0.4), (.otherKey, 0.5), (.fnUp, 0.6),
+        ]
+        #expect(taps(inputs) == [.single, .double, .doubleWithdrawn])
+    }
+
     @Test func holdingFnIsNotATap() {
-        #expect(taps([(.fnDown, 0), (.fnUp, 0.5)]).isEmpty)
+        #expect(taps([(.fnDown, 0), (.fnUp, 0.5)]) == [.hold])
         // Nor can a hold be the first half of a double tap.
-        #expect(taps([(.fnDown, 0), (.fnUp, 0.5), (.fnDown, 0.6), (.fnUp, 0.7)]) == [.single])
+        #expect(taps([(.fnDown, 0), (.fnUp, 0.5), (.fnDown, 0.6), (.fnUp, 0.7)]) == [.hold, .single])
+    }
+
+    @Test func aHoldActedOnCannotBeFollowedByADoubleTap() {
+        var detector = FnTapDetector()
+        #expect(taps([(.fnDown, 0), (.fnUp, 0.5)], detector: &detector) == [.hold])
+        detector.actedOnTap()
+        #expect(
+            taps([(.fnDown, 0.7), (.fnUp, 0.8), (.fnDown, 1), (.fnUp, 1.1)], detector: &detector).isEmpty)
     }
 
     @Test func fnUsedAsAModifierIsNotATap() {
@@ -59,7 +80,7 @@ struct FnTapDetectorTests {
         // Dictating: the first tap of a double tap stops it, and the second must not start it again.
         var detector = FnTapDetector()
         #expect(taps([(.fnDown, 0), (.fnUp, 0.1)], detector: &detector) == [.single])
-        detector.actedOnSingleTap()
+        detector.actedOnTap()
         #expect(taps([(.fnDown, 0.3), (.fnUp, 0.4)], detector: &detector).isEmpty)
         #expect(
             taps([(.fnDown, 3), (.fnUp, 3.1), (.fnDown, 3.3), (.fnUp, 3.4)], detector: &detector) == [.single, .double])

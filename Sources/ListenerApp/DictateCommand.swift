@@ -9,7 +9,7 @@ struct DictateCommand: AsyncParsableCommand {
         abstract: "Dictate the way fn fn does in the app, and print what it would type.",
         discussion: """
             With no file or text, records from the microphone until you press Return. Nothing is pasted \
-            anywhere: this is for checking what dictation hears and how it tidies it.
+            anywhere: this is for checking what dictation hears, how it tidies it and how long that takes.
             """
     )
 
@@ -36,42 +36,63 @@ struct DictateCommand: AsyncParsableCommand {
     @Option(help: "Playback speed for --file. 1 is real time.")
     var speed = 1.0
 
+    @Option(
+        help: ArgumentHelp(
+            "Dictate every line of the calls in this folder, such as Fixtures, and report how fast and how accurate it was.",
+            valueName: "folder"))
+    var benchmark: String?
+
     func validate() throws {
-        if file != nil && text != nil {
-            throw ValidationError("Give --file or --text, not both.")
+        if [file, text, benchmark].compactMap(\.self).count > 1 {
+            throw ValidationError("Give only one of --file, --text and --benchmark.")
         }
+    }
+
+    private var target: DictationTarget {
+        DictationTarget(appName: app, windowTitle: window, textBeforeCursor: before, textAfterCursor: after)
     }
 
     func run() async throws {
         let settings = try options.loadSettings().settings
         let model = settings.dictation.tidy ? SessionFactory.languageModel(StandardSecrets.chain()) : nil
-        let ahead = TidyAhead(
-            tidier: DictationTidier(model: model, settings: settings.dictation, aboutMe: settings.answers.context))
-        let target = DictationTarget(
-            appName: app, windowTitle: window, textBeforeCursor: before, textAfterCursor: after)
-        let heard: String
-        // The stop is the moment to time from, as it is when dictating in the app.
-        var stopped: ContinuousClock.Instant?
-        if let text {
-            heard = text
+        if let benchmark {
+            try await run(benchmark: url(benchmark), settings: settings, model: model)
+        } else if let text {
+            let started = ContinuousClock.now
+            let tidied = await tidyAhead(settings, model).tidied(PressEnter.split(text).text, for: target)
+            let took = DisplayFormat.latency(milliseconds: (ContinuousClock.now - started).inSeconds * 1000)
+            show(Dictated(heard: text, tidied: tidied), details: "tidied in \(took)", settings: settings)
         } else {
-            let onPause: @Sendable (String) async -> Void = { await ahead.paused(heard: $0, target: target) }
-            if let model {
-                Task { await model.warmUp() }
+            let speech = try await speechProvider(settings)
+            let source: any AudioCaptureSource
+            var length: Duration?
+            if let file {
+                let replay = try ReplaySource(url: url(file), speaker: .me, speed: speed)
+                source = replay
+                length = .seconds(replay.audio.duration / speed)
+            } else {
+                source = LiveAudioSources.dictationMicrophone(settings: settings.dictation)
             }
-            (heard, stopped) = try await record(
-                settings, onPause: model != nil && settings.dictation.tidyAhead ? onPause : nil,
-                onSpeech: { await ahead.resumed() })
+            let (dictated, timings) = try await dictate(
+                from: source, for: length, speech: speech, settings: settings, model: model)
+            show(dictated, details: timings.description, settings: settings)
         }
-        Console.write("Heard:\n\(heard)\n\n")
-        let (words, pressesEnter) = PressEnter.split(heard)
+    }
 
-        let started = ContinuousClock.now
-        let tidied = await ahead.tidied(words, for: target)
-        let result = tidied.result
-        let finished = ContinuousClock.now
+    private struct Dictated {
+        var heard: String
+        var tidied: TidyAhead.Tidied
+
+        func cost(_ settings: Settings) -> Double? {
+            tidied.result.usage.flatMap { settings.prices.models[settings.dictation.model.model]?.cost(of: $0) }
+        }
+    }
+
+    private func show(_ dictated: Dictated, details: String, settings: Settings) {
+        let result = dictated.tidied.result
+        Console.write("Heard:\n\(dictated.heard)\n\n")
         Console.write("Typed:\n\(before ?? "")\(result.text)\(after ?? "")\n\n")
-        if pressesEnter {
+        if PressEnter.split(dictated.heard).pressesEnter {
             Console.write("Then presses Return.\n\n")
         }
         if let problem = result.problem {
@@ -80,45 +101,64 @@ struct DictateCommand: AsyncParsableCommand {
         if settings.dictation.formattedLists, let html = DictationFormatting.html(for: result.text) {
             Console.write("Formatted:\n\(html)\n\n")
         }
-        func since(_ instant: ContinuousClock.Instant) -> String {
-            DisplayFormat.latency(milliseconds: (finished - instant).inSeconds * 1000)
-        }
-        var details: [String]
-        if let stopped {
-            details = ["typed \(since(stopped)) after stopping", tidied.outcome.description]
-        } else {
-            details = ["tidied in \(since(started))"]
-        }
-        if let usage = result.usage, let price = settings.prices.models[settings.dictation.model.model] {
+        var details = [details]
+        if let usage = result.usage, let cost = dictated.cost(settings) {
             details.append("\(usage.promptTokens) tokens in, \(usage.outputTokens) out")
-            details.append(DisplayFormat.preciseCost(price.cost(of: usage)))
+            details.append(DisplayFormat.preciseCost(cost))
         }
         Console.error(details.joined(separator: ", "))
     }
 
-    /// What was heard, and when the recording was stopped.
-    private func record(
-        _ settings: Settings, onPause: (@Sendable (String) async -> Void)?,
-        onSpeech: @escaping @Sendable () async -> Void
-    ) async throws -> (String, ContinuousClock.Instant) {
-        let source: any AudioCaptureSource
-        var length: Duration?
-        if let file {
-            let replay = try ReplaySource(
-                url: URL(fileURLWithPath: ListenerPaths.current.expandingTilde(file)), speaker: .me, speed: speed)
-            source = replay
-            length = .seconds(Double(replay.audio.frameCount) / Double(replay.audio.sampleRate) / speed)
-        } else {
-            source = LiveAudioSources.dictationMicrophone(settings: settings.dictation)
+    private func run(benchmark folder: URL, settings: Settings, model: (any LanguageModelProvider)?) async throws {
+        let clips = try DictationBenchmark.clips(in: folder)
+        let speech = try await speechProvider(settings)
+        var runs: [DictationBenchmark.Run] = []
+        for (index, clip) in clips.enumerated() {
+            let source = try ReplaySource(audio: clip.audio, speaker: .me, name: "line \(index + 1) of \(clips.count)")
+            let (dictated, timings) = try await dictate(
+                from: source, for: .seconds(clip.audio.duration), speech: speech, settings: settings, model: model)
+            let run = DictationBenchmark.Run(
+                clip: clip, heard: dictated.heard, typed: dictated.tidied.result.text, timings: timings,
+                cost: dictated.cost(settings) ?? 0)
+            Console.error("\(timings)\n\(dictated.tidied.result.problem ?? dictated.tidied.result.text)")
+            runs.append(run)
         }
+        Console.write(DictationBenchmark.report(runs) + "\n")
+    }
+
+    private func url(_ path: String) -> URL {
+        URL(fileURLWithPath: ListenerPaths.current.expandingTilde(path))
+    }
+
+    private func tidyAhead(_ settings: Settings, _ model: (any LanguageModelProvider)?) -> TidyAhead {
+        TidyAhead(
+            tidier: DictationTidier(model: model, settings: settings.dictation, aboutMe: settings.answers.context))
+    }
+
+    private func speechProvider(_ settings: Settings) async throws -> any SpeechToTextProvider {
         let parakeet = ParakeetSpeechProvider()
         if settings.dictation.recognizer == "parakeet" {
             Console.error("Loading Parakeet Ultra…")
             try await parakeet.prepare()
         }
-        let speech = try DictationSpeech.provider(settings: settings, parakeet: parakeet)
+        return try DictationSpeech.provider(settings: settings, parakeet: parakeet)
+    }
+
+    /// Dictates for `length`, or until Return is pressed, timed from the stop as in the app.
+    private func dictate(
+        from source: any AudioCaptureSource, for length: Duration?, speech: any SpeechToTextProvider,
+        settings: Settings, model: (any LanguageModelProvider)?
+    ) async throws -> (Dictated, DictationTimings) {
+        let ahead = tidyAhead(settings, model)
+        let onPause: @Sendable (String) async -> Void = { [target] in await ahead.paused(heard: $0, target: target) }
+        if let model {
+            Task { await model.warmUp() }
+        }
         let recorder = DictationRecorder(source: source, speech: speech)
-        let info = try await recorder.start(onLevel: { _ in }, onPause: onPause, onSpeech: onSpeech)
+        let started = ContinuousClock.now
+        let info = try await recorder.start(
+            onLevel: { _ in }, onPause: model != nil && settings.dictation.tidyAhead ? onPause : nil,
+            onSpeech: { await ahead.resumed() })
         if let length {
             Console.error("Dictating \(info.device)…")
             try await Task.sleep(for: length)
@@ -130,11 +170,15 @@ struct DictateCommand: AsyncParsableCommand {
         }
         let stopped = ContinuousClock.now
         let heard = await recorder.finish()
-        let settled = (ContinuousClock.now - stopped).inSeconds * 1000
-        Console.error("Speech settled \(DisplayFormat.latency(milliseconds: settled)) after stopping")
+        let settled = ContinuousClock.now
         if let problem = heard.problem {
             Console.error("Speech recognition stopped early: \(problem)")
         }
-        return (heard.text, stopped)
+        let tidied = await ahead.tidied(PressEnter.split(heard.text).text, for: target, heardAt: settled)
+        let timings = DictationTimings(
+            microphone: await recorder.firstSoundAt.map { $0 - started },
+            secondsAfterLastWord: await recorder.secondsAfterLastWord, settled: settled - stopped,
+            typed: ContinuousClock.now - stopped, outcome: tidied.outcome)
+        return (Dictated(heard: heard.text, tidied: tidied), timings)
     }
 }

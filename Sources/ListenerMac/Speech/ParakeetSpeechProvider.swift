@@ -73,9 +73,7 @@ public struct ParakeetFileTranscriber: Sendable {
 
         var state = try TdtDecoderState(decoderLayers: AsrModelVersion.ultra.decoderLayers)
         let result = try await manager.transcribe(audio, decoderState: &state, language: .english)
-        var tokens = (result.tokenTimings ?? []).map {
-            TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime)
-        }
+        var tokens = result.timedTokens
         let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if tokens.isEmpty, !text.isEmpty {
             tokens = [TimedToken(text: " \(text)", start: 0, end: result.duration)]
@@ -185,6 +183,12 @@ private actor ParakeetModel {
     }
 }
 
+extension ASRResult {
+    fileprivate var timedTokens: [TimedToken] {
+        (tokenTimings ?? []).map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) }
+    }
+}
+
 /// Holds a dictation's audio and transcribes it whole when the stream finishes.
 private final class ParakeetStream: EarlySpeechStream, Sendable {
     let events: AsyncThrowingStream<SpeechEvent, any Error>
@@ -197,6 +201,10 @@ private final class ParakeetStream: EarlySpeechStream, Sendable {
         (events, output) = AsyncThrowingStream<SpeechEvent, any Error>.makeStream()
         self.manager = manager
         self.earlyManager = earlyManager
+        // With nobody left to read it, finishing has nothing to transcribe.
+        output.onTermination = { [weak self] _ in
+            self?.samples.withLock { $0 = [] }
+        }
     }
 
     func send(_ chunk: AudioChunk) async throws {
@@ -232,6 +240,7 @@ private final class ParakeetStream: EarlySpeechStream, Sendable {
         }
         var state = try TdtDecoderState(decoderLayers: AsrModelVersion.ultra.decoderLayers)
         let result = try await manager.transcribe(audio, decoderState: &state, language: .english)
-        return (result.text.trimmingCharacters(in: .whitespacesAndNewlines), result.duration)
+        let text = RecordingTurns.textWithoutSeamCopies(of: result.timedTokens) ?? result.text
+        return (text.trimmingCharacters(in: .whitespacesAndNewlines), result.duration)
     }
 }

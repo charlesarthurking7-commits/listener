@@ -44,7 +44,7 @@ public actor TidyAhead {
         var task: Task<DictationTidier.Result, Never>
 
         func matches(_ words: String, _ target: DictationTarget) -> Bool {
-            self.target == target && TidyAhead.sameWords(self.words, words)
+            self.target.isSamePlace(as: target) && TidyAhead.sameWords(self.words, words)
         }
     }
 
@@ -91,7 +91,7 @@ public actor TidyAhead {
         if let attempt {
             if !Self.sameWords(attempt.words, words) {
                 outcome = .differentWords
-            } else if attempt.target != target {
+            } else if !attempt.target.isSamePlace(as: target) {
                 outcome = .differentTarget
             } else {
                 let result = await attempt.task.value
@@ -109,7 +109,7 @@ public actor TidyAhead {
         } else {
             abandon()
             // An early try that failed after the stop has used some of the time a tidy gets.
-            let timeLeft = DictationTidier.timeLimit(for: words) - (ContinuousClock.now - heardAt)
+            let timeLeft = tidier.timeLimit(for: words) - (ContinuousClock.now - heardAt)
             typed = await tidier.tidy(words, for: target, within: timeLeft)
         }
         for task in abandoned {
