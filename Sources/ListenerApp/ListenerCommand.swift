@@ -54,9 +54,8 @@ struct ListenerCommand: AsyncParsableCommand {
             launchSettings = try loader.load(explicitPath: explicitPath).resolvingSpeechProvider(
                 onDeviceAvailable: AppleSpeech.isSupported)
         } catch {
-            let message = "Using default settings for now. \(ErrorText.describe(error))"
-            Console.error(message)
-            launchSettings = LoadedSettings(settings: Settings(), warnings: [message])
+            launchSettings = .standIn(because: error)
+            launchSettings.warnings.forEach(Console.error)
         }
 
         let settings = launchSettings.settings
