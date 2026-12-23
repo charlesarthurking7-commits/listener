@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+
 /// A window as the window server lists it.
 public struct ScreenWindow: Sendable, Equatable {
     public var processID: Int32

@@ -491,12 +491,11 @@ microphone level while it listens, then ripples while it works.
   Listener doesn't wait for the stop to ask. Each time you pause it works out what you
   have said so far and sends that to be tidied, and drops it if you carry on. When you
   stop with nothing but quiet since, the text tidied at your last pause is typed as soon
-  as it is ready. Pressing
-  fn half a second after your last word, the text arrives about 1.1 s later, against
-  1.4 s with this off; 0.8 s after, about 1.0 s against 1.6 s; a second and a half
-  after, about a quarter of a second against 1.6 s. (Measured with Sonnet 5.5; Sonnet 5.6
-  tidies in about two thirds of the time.) If you said more, or the cursor moved, the
-  words are tidied from scratch, so what is typed is never based on less
+  as it is ready. Pressing fn half a second after your last word, the text arrives about
+  1.1 s later, against 1.4 s with this off; 0.8 s after, about 1.0 s against 1.6 s; a
+  second and a half after, about a quarter of a second against 1.6 s. (Measured with
+  Sonnet 5.5; Sonnet 5.6 tidies in about two thirds of the time.) If you said more, or the
+  cursor moved, the words are tidied from scratch, so what is typed is never based on less
   than everything you said. The pause before the press is time already being used, so
   there is no need to rush it. A dictation thrown away with Escape may already have had
   its words up to the last pause sent to Claude. `dictation.tidyAhead` turns this off;

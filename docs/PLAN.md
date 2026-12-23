@@ -478,8 +478,8 @@ took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
   prompt, which `ModelEvent.started` reports with the tokens read, so the cost of a
   dictation that is typed includes the tries that came to nothing.
 - **The cursor is where it was** if the 60 characters either side of it are the same. The
-  whole 500 had to be, with the window's title, until 23 December: a terminal redraws a
-  spinner, a clock or its title many times a second, and each threw the early text away.
+  whole 500 had to be, with the window's title, until 23 December, so a terminal that
+  redrew a spinner, a clock or its title in the meantime threw the early text away.
   With no text beside the cursor, the title's words still have to match.
 - **Nothing said is lost.** If the recognizer fails at the stop, or comes back with
   nothing, the last pause's words are typed. The microphone closes at the stop even while
