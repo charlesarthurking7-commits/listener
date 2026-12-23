@@ -1,4 +1,3 @@
-import AppKit
 import ListenerCore
 import SwiftUI
 
@@ -30,6 +29,7 @@ struct ShortcutsPage: View {
                 }
             }
         }
+        .onDisappear(perform: model.stopRecording)
     }
 }
 
@@ -37,7 +37,6 @@ struct ShortcutsPage: View {
 private struct ShortcutRecorder: View {
     let model: SettingsModel
     let action: HotkeyAction
-    @State private var monitor: Any?
 
     var body: some View {
         let isRecording = model.recording == action
@@ -74,22 +73,6 @@ private struct ShortcutRecorder: View {
             }
             .buttonStyle(RowButtonStyle(radius: 6))
             .accessibilityLabel("\(action.title) shortcut")
-        }
-        .onChange(of: isRecording, initial: true) { _, isRecording in
-            if isRecording {
-                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                    model.record(keyCode: event.keyCode, modifiers: event.modifierFlags)
-                    return nil
-                }
-            } else if let monitor {
-                NSEvent.removeMonitor(monitor)
-                self.monitor = nil
-            }
-        }
-        .onDisappear {
-            if isRecording {
-                model.stopRecording()
-            }
         }
     }
 }

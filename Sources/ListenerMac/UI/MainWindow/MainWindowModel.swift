@@ -111,6 +111,12 @@ final class MainWindowModel {
         (isRecording ? recordings : calls).show(directory)
     }
 
+    /// Saves what was typed a moment ago, which waits for a pause. For quitting.
+    func saveEdits() {
+        callTypes.saveNow()
+        settings.saveContext()
+    }
+
     func windowDidClose() {
         calls.stopWatching()
         recordings.stopWatching()

@@ -123,7 +123,7 @@ struct OptionSlider: View {
     }
 }
 
-/// A line of text, saved when the field is left or Return is pressed.
+/// A line of text, saved when Return is pressed or the field is left, by quitting too.
 struct OptionField: View {
     let title: String
     let value: String
@@ -150,6 +150,10 @@ struct OptionField: View {
                 .accessibilityLabel(title)
         }
         .onAppear { text = value }
+        .onDisappear(perform: commit)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            commit()
+        }
         .onChange(of: value) { _, new in
             if !focused {
                 text = new

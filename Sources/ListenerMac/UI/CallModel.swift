@@ -70,6 +70,8 @@ final class CallModel {
     /// What the last refresh found, so progress updates don't probe the Keychain again.
     @ObservationIgnored private var probes: ReadinessInput?
     @ObservationIgnored private var preparedLanguage: String?
+    /// Settings changed while a call ran, and are to be taken up when it ends.
+    @ObservationIgnored private var settingsWait = false
     @ObservationIgnored private var eventLog = SessionEventLog()
     /// Held for the length of a call and its summary. With the window hidden Listener has
     /// nothing on screen, and App Nap would otherwise slow its timers and network work.
@@ -123,13 +125,21 @@ final class CallModel {
         updateReadiness()
     }
 
-    /// Settings changed in the main window. A running call keeps the ones it started
-    /// with; the next call reads the file again anyway.
-    func settingsChanged(_ settings: Settings) {
-        guard !isCallRunning else {
+    /// Settings changed in the main window. They are loaded again rather than handed over,
+    /// so an automatic speech provider is the one it stands for on this Mac. The window and
+    /// the hotkeys follow at once; the rest, such as the folder a running call is saved in,
+    /// waits for the call to end.
+    func settingsChanged() {
+        guard let changed = try? environment.loadSettings().settings else {
             return
         }
-        self.settings = settings
+        settingsWait = isCallRunning
+        guard !settingsWait else {
+            settings.window = changed.window
+            settings.hotkeys = changed.hotkeys
+            return
+        }
+        settings = changed
         refreshReadiness()
         prepareOnDeviceSpeechIfNeeded()
     }
@@ -187,6 +197,7 @@ final class CallModel {
             return
         }
         settings = loaded.settings
+        settingsWait = false
         prepareOnDeviceSpeechIfNeeded()
         refreshReadiness()
         if Readiness.blocksStart(readiness) {
@@ -483,7 +494,7 @@ final class CallModel {
         case .runInTerminal(let command):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(Self.runnable(command), forType: .string)
-            appNotices.add(.info, "Copied \"\(command)\". Paste it into Terminal, then press Check Again.")
+            appNotices.add(.info, "Copied \"\(command)\". Paste it into Terminal, then press Check again.")
         }
     }
 
@@ -773,6 +784,9 @@ final class CallModel {
         update(\.callNotices, state.notices)
         update(\.outcome, state.outcome)
         update(\.hearing, state.hearing)
+        if settingsWait, !isCallRunning {
+            settingsChanged()
+        }
     }
 
     private func update<Value: Equatable>(_ slice: ReferenceWritableKeyPath<CallModel, Value>, _ value: Value) {

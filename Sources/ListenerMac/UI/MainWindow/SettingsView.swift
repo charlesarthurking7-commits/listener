@@ -189,8 +189,11 @@ private struct KeyPage: View {
                         .buttonStyle(MainButtonStyle())
                         .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                if let message = model.keyMessage {
-                    Message(text: message)
+                if let problem = model.keyProblem {
+                    Message(text: problem)
+                } else if let note = model.keyNote {
+                    Text(note)
+                        .foregroundStyle(Theme.secondaryText)
                 }
                 Text("Listener keeps the key in your login Keychain and sends it only to Anthropic, with each request.")
                     .font(.detail)
@@ -204,7 +207,8 @@ private struct KeyPage: View {
     }
 
     private func save() {
-        model.saveKey(key)
-        key = ""
+        if model.saveKey(key) {
+            key = ""
+        }
     }
 }

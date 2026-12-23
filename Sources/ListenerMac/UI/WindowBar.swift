@@ -165,7 +165,7 @@ private struct NextCall: View {
             Text("Not ready yet")
                 .foregroundStyle(Theme.secondaryText)
             Spacer(minLength: 8)
-            Button("Finish setting up") { showMain(nil) }
+            Button("Finish setting up") { model.showMain?(nil) }
                 .buttonStyle(MainButtonStyle(small: true))
                 .help("Listener's window lists what is missing")
         } else {

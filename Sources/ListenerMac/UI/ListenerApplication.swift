@@ -139,6 +139,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// at the next launch. An import is stopped, and the quit waits for its audio to be
     /// deleted.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        mainWindow?.model.saveEdits()
         guard model.hasWorkToFinish || imports.hasWork else {
             return .terminateNow
         }
@@ -231,13 +232,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Applies what can change without a restart as soon as Settings saves it: the
-    /// hotkeys, the floating window, and the Dock and menu bar icons. The rest applies
-    /// from the next call.
+    /// Applies what can change without a restart as soon as Settings saves it, also during
+    /// a call: the hotkeys, the floating window, and the Dock and menu bar icons. The rest
+    /// applies from the next call.
     private func apply(_ settings: Settings) {
         let hotkeysChanged = settings.hotkeys != model.settings.hotkeys
         let dockIconChanged = settings.window.showDockIcon != model.settings.window.showDockIcon
-        model.settingsChanged(settings)
+        model.settingsChanged()
         panel?.apply(window: settings.window)
         statusItem?.setVisible(settings.window.showMenuBarIcon)
         if dockIconChanged {

@@ -363,7 +363,9 @@ final class CallTypesModel {
     private func folderChanged() {
         for note in Note.allCases where pendingSaves[note] == nil {
             let (header, body) = Self.read(note, in: folderURL)
-            if body != texts[note] {
+            // Compared whole: a blank line typed at the top reads back as part of the header,
+            // and taking the text again would drop it.
+            if (header ?? "") + body != (headers[note] ?? "") + (texts[note] ?? "") {
                 texts[note] = body
                 headers[note] = header
             }

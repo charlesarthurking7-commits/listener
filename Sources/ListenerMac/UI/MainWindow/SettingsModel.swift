@@ -31,10 +31,12 @@ final class SettingsModel {
 
     var page = Page.general
     /// The action whose shortcut is being recorded.
-    var recording: HotkeyAction?
+    private(set) var recording: HotkeyAction?
     /// Where the Anthropic key was found, read when the page opens.
     private(set) var keySource: String?
-    var keyMessage: String?
+    /// What came of the last change to the key, and why it failed if it did.
+    private(set) var keyNote: String?
+    private(set) var keyProblem: String?
 
     let store: SettingsStore
     let call: CallModel
@@ -42,6 +44,7 @@ final class SettingsModel {
     /// Suspends the global hotkeys while one is recorded, so pressing it records it
     /// instead of running it.
     @ObservationIgnored var pauseHotkeys: ((Bool) -> Void)?
+    @ObservationIgnored private var keyMonitor: Any?
     @ObservationIgnored private var contextSave: Task<Void, Never>?
     @ObservationIgnored private var pendingContext: String?
 
@@ -110,16 +113,30 @@ final class SettingsModel {
     func startRecording(_ action: HotkeyAction) {
         recording = action
         pauseHotkeys?(true)
+        guard keyMonitor == nil else {
+            return
+        }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.record(keyCode: event.keyCode, modifiers: event.modifierFlags)
+            return nil
+        }
     }
 
     func stopRecording() {
+        guard recording != nil else {
+            return
+        }
         recording = nil
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+        }
+        keyMonitor = nil
         pauseHotkeys?(false)
     }
 
     /// Takes a key pressed while recording. Escape cancels; a key that can't be a hotkey
     /// says why and keeps recording.
-    func record(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+    private func record(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
         guard let action = recording else {
             return
         }
@@ -196,20 +213,15 @@ final class SettingsModel {
 
     // MARK: API key
 
-    func saveKey(_ key: String) {
+    /// Returns whether it was saved.
+    func saveKey(_ key: String) -> Bool {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard key.hasPrefix("sk-ant-") else {
-            keyMessage = "That doesn't look like an Anthropic key. They start with sk-ant-."
-            return
+            keyNote = nil
+            keyProblem = "That doesn't look like an Anthropic key. They start with sk-ant-."
+            return false
         }
-        do {
-            try environment.storeAnthropicKey(key)
-            keyMessage = "Saved in the Keychain."
-        } catch {
-            keyMessage = ErrorText.describe(error)
-        }
-        refresh()
-        call.refreshReadiness()
+        return changeKey(to: key, note: "Saved in the Keychain.")
     }
 
     func removeKey() {
@@ -222,14 +234,21 @@ final class SettingsModel {
         guard alert.runModal() == .alertFirstButtonReturn else {
             return
         }
+        _ = changeKey(to: nil, note: "Removed from the Keychain.")
+    }
+
+    private func changeKey(to key: String?, note: String) -> Bool {
         do {
-            try environment.storeAnthropicKey(nil)
-            keyMessage = "Removed from the Keychain."
+            try environment.storeAnthropicKey(key)
+            keyNote = note
+            keyProblem = nil
         } catch {
-            keyMessage = ErrorText.describe(error)
+            keyNote = nil
+            keyProblem = ErrorText.describe(error)
         }
         refresh()
         call.refreshReadiness()
+        return keyProblem == nil
     }
 
     func openConsole() {

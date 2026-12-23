@@ -711,8 +711,8 @@ its default, at every level.
 | `prices` | Dollars per million tokens per model and per minute of speech-to-text, for the cost display |
 
 The window reads the file again on every Start, so changes apply to the next call.
-Hotkeys and always-on-top changed in **Settings** apply at once; edited in the file, they
-need a restart.
+Hotkeys, always-on-top and opacity changed in **Settings** apply at once, also during a
+call; edited in the file, hotkeys and always-on-top need a restart.
 
 Mistakes are reported with the key that is wrong, for example
 `storage.retentionDays should be a whole number, but is "thirty"`. Unknown keys, such as

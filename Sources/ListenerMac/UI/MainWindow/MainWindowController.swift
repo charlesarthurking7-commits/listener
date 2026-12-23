@@ -49,8 +49,6 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.setFrameAutosaveName(Self.frameName)
     }
 
-    var isVisible: Bool { window.isVisible }
-
     func show(_ section: MainWindowModel.Section? = nil) {
         if let section {
             model.section = section
@@ -89,6 +87,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 }
             }
         }
+    }
+
+    /// A shortcut is recorded only while the keys come here. The hotkeys are off meanwhile.
+    func windowDidResignKey(_ notification: Notification) {
+        model.settings.stopRecording()
     }
 
     func windowWillClose(_ notification: Notification) {
