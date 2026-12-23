@@ -93,7 +93,7 @@ import ListenerCore
         // MARK: The main window
 
         private func pictureMainWindow(_ home: SampleHome) async throws {
-            let stage = MainStage(environment(home.paths))
+            let stage = MainStage(.sample(home.paths))
             let (model, calls, window) = (stage.model, stage.model.calls, stage.controller.window)
             stage.controller.show(.calls)
             place(window)
@@ -181,7 +181,7 @@ import ListenerCore
 
         /// Before the first call: ready to go, then with things still to set up.
         private func pictureEmptyWindow(_ paths: ListenerPaths) async {
-            let ready = MainStage(environment(paths))
+            let ready = MainStage(.sample(paths))
             ready.controller.show(.calls)
             place(ready.controller.window)
             for section in MainWindowModel.Section.allCases where section != .settings {
@@ -190,7 +190,7 @@ import ListenerCore
             }
             ready.controller.window.close()
 
-            let blocked = MainStage(environment(paths, isSetUp: false))
+            let blocked = MainStage(.sample(paths, isSetUp: false))
             blocked.controller.show(.calls)
             place(blocked.controller.window)
             blocked.model.calls.showSetup()
@@ -239,7 +239,7 @@ import ListenerCore
             // At the foot of the screen, so there is as much room under the window as behind it.
             backdrop.setFrameOrigin(NSPoint(x: studio.midX - 450, y: studio.minY))
             backdrop.orderFrontRegardless()
-            let stage = FloatingStage(environment(paths), over: backdrop)
+            let stage = FloatingStage(.sample(paths), over: backdrop)
 
             func shoot(
                 _ name: String, width: CGFloat = 400, drop: CGFloat = 60, page: CGRect? = nil, _ state: CallViewState
@@ -259,17 +259,17 @@ import ListenerCore
             await shoot("listening-narrow", width: 320, SampleCall.listening())
             await shoot("listening-wide", width: 560, SampleCall.listening())
 
-            for (name, state) in Self.answers {
+            for (name, state) in WindowStates.answers {
                 await shoot(name, state)
             }
-            await shoot("quick-narrow", width: 320, Self.answer("quick"))
+            await shoot("quick-narrow", width: 320, WindowStates.answer("quick"))
             // Low on the screen, where a long answer has to scroll.
-            await shoot("recap-scrolls", drop: 400, Self.answer("recap"))
-            await shoot("saved", Self.saved(writingSummary: false))
-            await shoot("saved-writing", Self.saved(writingSummary: true))
+            await shoot("recap-scrolls", drop: 400, WindowStates.answer("recap"))
+            await shoot("saved", WindowStates.saved(writingSummary: false))
+            await shoot("saved-writing", WindowStates.saved(writingSummary: true))
 
             // The other pictures are put together from the windows alone, which may leave out the blur.
-            stage.pose(Self.answer("deep"), width: 400, drop: 60)
+            stage.pose(WindowStates.answer("deep"), width: 400, drop: 60)
             try? await Task.sleep(for: .milliseconds(500))
             if let screen = WindowCamera.pictureOfScreen(in: stage.panel.frame.insetBy(dx: -28, dy: -28)) {
                 save(screen, as: "window-deep-screen")
@@ -280,20 +280,21 @@ import ListenerCore
             for transparency in [WindowTransparency.solid, .clear] {
                 stage.call.setTransparency(transparency)
                 await shoot("\(transparency)-listening", SampleCall.listening())
-                await shoot("\(transparency)-deep", Self.answer("deep"))
-                await shoot("\(transparency)-quick", Self.answer("quick"))
+                await shoot("\(transparency)-deep", WindowStates.answer("deep"))
+                await shoot("\(transparency)-quick", WindowStates.answer("quick"))
             }
             stage.call.setTransparency(.glass)
 
             stage.call.toggleTranscriptInCall()
             await shoot("transcript", SampleCall.listening())
-            await shoot("transcript-answer", Self.answer("quick"))
+            await shoot("transcript-answer", WindowStates.answer("quick"))
             await shoot("transcript-waiting", SampleCall.listening(for: 4, turns: 0))
             // Nothing shows through Solid, so an empty transcript under an answer is noticed.
             stage.call.setTransparency(.solid)
             await shoot("solid-transcript", SampleCall.listening())
             await shoot(
-                "solid-transcript-answer", page: CGRect(x: 60, y: 450, width: 300, height: 200), Self.answer("quick"))
+                "solid-transcript-answer", page: CGRect(x: 60, y: 450, width: 300, height: 200),
+                WindowStates.answer("quick"))
             stage.panel.orderOut(nil)
             backdrop.orderOut(nil)
         }
@@ -301,7 +302,7 @@ import ListenerCore
         /// Both windows with scroll bars that stay in view.
         private func pictureScrollBars(_ paths: ListenerPaths) async {
             await setScrollBars(staysInView: true)
-            let main = MainStage(environment(paths))
+            let main = MainStage(.sample(paths))
             main.controller.show(.calls)
             place(main.controller.window)
             await wait { main.model.calls.detail != nil }
@@ -312,83 +313,12 @@ import ListenerCore
             let backdrop = Backdrop.window(size: NSSize(width: 900, height: 940), Backdrop())
             backdrop.setFrameOrigin(NSPoint(x: studio.midX - 450, y: studio.minY))
             backdrop.orderFrontRegardless()
-            let floating = FloatingStage(environment(paths), over: backdrop)
+            let floating = FloatingStage(.sample(paths), over: backdrop)
             floating.call.toggleTranscriptInCall()
-            floating.pose(Self.answer("quick"), width: 400, drop: 60)
+            floating.pose(WindowStates.answer("quick"), width: 400, drop: 60)
             await picture("scroll-bars-window-transcript", floating.panel, over: backdrop)
             floating.panel.orderOut(nil)
             backdrop.orderOut(nil)
-        }
-
-        private static let answers: [(name: String, state: CallViewState)] = {
-            func answering(_ change: (inout CallViewState) -> Void) -> CallViewState {
-                var state = SampleCall.listening()
-                change(&state)
-                return state
-            }
-            return [
-                ("thinking", answering { $0.sampleAnswer(1, .quick) }),
-                ("quick", answering { $0.sampleAnswer(1, .quick, text: SampleAnswers.quick) }),
-                (
-                    "deep",
-                    answering {
-                        $0.sampleAnswer(1, .quick, text: SampleAnswers.quick)
-                        $0.sampleAnswer(2, .deep, text: SampleAnswers.deep)
-                    }
-                ),
-                (
-                    "streaming",
-                    answering { $0.sampleAnswer(1, .deep, text: "We saw it too. Volume at the", finished: false) }
-                ),
-                (
-                    "plan",
-                    answering {
-                        $0.sampleAnswer(1, .deep, screen: .plan, text: SampleAnswers.plan)
-                        $0.sampleAnswer(2, .deep, screen: .solution)
-                    }
-                ),
-                (
-                    "plan-solution-ready",
-                    answering {
-                        $0.sampleAnswer(1, .deep, screen: .plan, text: SampleAnswers.plan)
-                        $0.sampleAnswer(2, .deep, screen: .solution, text: SampleAnswers.solution)
-                    }
-                ),
-                ("solution", answering { $0.sampleAnswer(1, .deep, screen: .solution, text: SampleAnswers.solution) }),
-                ("screen", answering { $0.sampleAnswer(1, .quick, screen: .question, text: SampleAnswers.screen) }),
-                ("recap", answering { $0.sampleAnswer(1, .recap, text: SampleAnswers.recap) }),
-                (
-                    "failed",
-                    answering { $0.sampleAnswer(1, .quick, failed: "Claude is overloaded. Try again in a moment.") }
-                ),
-                ("pages", answering { $0.apply(.pagesKept(2), now: Date()) }),
-                (
-                    "notices",
-                    answering {
-                        $0.sampleAnswer(1, .quick, text: SampleAnswers.quick)
-                        $0.addNotice(.warning, "Nothing has been heard from your microphone for 30 seconds.")
-                        $0.addNotice(.info, "The microphone changed to AirPods Pro.")
-                        $0.addNotice(
-                            .error, "The call could not be saved.", action: .revealInFinder(path: "/"))
-                    }
-                ),
-            ]
-        }()
-
-        private static func answer(_ name: String) -> CallViewState {
-            answers.first { $0.name == name }?.state ?? CallViewState()
-        }
-
-        private static func saved(writingSummary: Bool) -> CallViewState {
-            var state = SampleCall.listening()
-            let now = Date()
-            state.apply(.cost(CostSummary(modelCost: 0.21)), now: now)
-            state.apply(.stopped(directory: "/tmp/call"), now: now)
-            state.apply(.summaryStarted, now: now)
-            if !writingSummary {
-                state.apply(.summaryFinished(markdownFile: "/tmp/call/summary.md"), now: now)
-            }
-            return state
         }
 
         // MARK: Dictation and the menu bar
@@ -414,11 +344,11 @@ import ListenerCore
         }
 
         private func pictureMenuBar(_ paths: ListenerPaths) async {
-            let environment = environment(paths)
+            let environment = AppEnvironment.sample(paths)
             let call = CallModel(environment: environment)
             call.hotkeysRegistered(environment.launchSettings.settings.hotkeys.hotkeys, failures: [])
             let status = StatusItemController(
-                model: call, dictation: Self.quietDictation(environment),
+                model: call, dictation: .quiet(environment),
                 actions: .init(
                     toggleWindow: {}, isWindowVisible: { true }, moveWindowToTopCentre: {}, openMainWindow: { _ in },
                     quit: {}))
@@ -529,90 +459,6 @@ import ListenerCore
             for _ in 0..<100 where !isReady() {
                 try? await Task.sleep(for: .milliseconds(50))
             }
-        }
-
-        // MARK: Setting the scene
-
-        /// An app that never reaches the network, the Keychain or the microphone. Not set up,
-        /// it has no speech recognition and no key.
-        private func environment(_ paths: ListenerPaths, isSetUp: Bool = true) -> AppEnvironment {
-            var settings = Settings()
-            settings.speech.provider = isSetUp ? "apple" : "google"
-            let loaded = LoadedSettings(settings: settings)
-            return AppEnvironment(
-                paths: paths,
-                settingsFile: paths.settingsFile,
-                launchSettings: loaded,
-                loadSettings: { loaded },
-                makeComponents: { _, _ in throw CancellationError() },
-                googleSetup: { _ in GoogleSetup(projectID: nil, credentialsProblem: "no credentials file was found.") },
-                prepareOnDeviceSpeech: { _, report in report(.ready(locale: "en-GB")) },
-                hasAnthropicKey: { isSetUp },
-                anthropicKeySource: { isSetUp ? "Keychain" : nil },
-                storeAnthropicKey: { _ in },
-                importWebPage: { _, _ in "" },
-                finishDueSummaries: { _ in [] },
-                makeLanguageModel: { isSetUp ? ScriptedLanguageModel(answer: "") : nil })
-        }
-
-        /// Dictation that neither watches the fn key nor downloads a model.
-        fileprivate static func quietDictation(_ environment: AppEnvironment) -> DictationController {
-            var environment = environment
-            environment.launchSettings.settings.dictation.enabled = false
-            return DictationController(environment: environment) { false }
-        }
-    }
-
-    /// The main window with its models.
-    @MainActor
-    private struct MainStage {
-        let call: CallModel
-        let imports: ImportsModel
-        let model: MainWindowModel
-        let controller: MainWindowController
-
-        init(_ environment: AppEnvironment) {
-            call = CallModel(environment: environment)
-            call.hotkeysRegistered(environment.launchSettings.settings.hotkeys.hotkeys, failures: [])
-            imports = ImportsModel(call: call, environment: environment)
-            model = MainWindowModel(
-                call: call, dictation: Photographer.quietDictation(environment), imports: imports,
-                environment: environment)
-            controller = MainWindowController(model: model)
-        }
-    }
-
-    /// The floating window over something to see through it.
-    @MainActor
-    private final class FloatingStage {
-        let call: CallModel
-        let panel: FloatingPanel
-        private let backdrop: NSWindow
-
-        init(_ environment: AppEnvironment, over backdrop: NSWindow) {
-            call = CallModel(environment: environment)
-            self.backdrop = backdrop
-            let settings = environment.launchSettings.settings
-            call.hotkeysRegistered(settings.hotkeys.hotkeys, failures: [])
-            let room = PanelRoom()
-            panel = FloatingPanel(window: settings.window, room: room) { [call] fitHeight in
-                ListenerWindowView(model: call, room: room, hide: {}, showMain: { _ in }, fitHeight: fitHeight)
-            }
-            panel.show()
-        }
-
-        /// `drop` points under the top of the backdrop.
-        func pose(_ state: CallViewState, width: CGFloat, drop: CGFloat) {
-            call.show(state)
-            // Between answers Clear fades the window. It is pictured as it is under the pointer.
-            call.pointerMoved(over: true)
-            let height = panel.frame.height
-            panel.setFrame(
-                NSRect(
-                    x: backdrop.frame.midX - width / 2, y: backdrop.frame.maxY - drop - height, width: width,
-                    height: height),
-                display: true)
-            panel.apply(transparency: call.transparency, opacity: call.windowOpacity, hiddenFromSharing: false)
         }
     }
 #endif
