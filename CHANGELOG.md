@@ -17,7 +17,7 @@ The first release.
 - "Press enter" is only pressed in the app you were in when you stopped, so moving to another while the text is tidied can't send something there.
 - English dictation works on macOS 15.
 - Undo, after dictation learns from a correction, no longer removes a word that was in your dictionary before.
-- A mistake in settings.json no longer has calls older than 30 days deleted when it says to keep them longer.
+- A mistake in settings.json no longer has calls older than 30 days deleted when it says to keep them longer, and nor does a misspelt `storage` setting.
 - What you had copied is back on the clipboard after dictating, also after two quick dictations.
 - `listener dictate --benchmark` times dictation and counts its mistakes, to compare versions and settings.
 - **Recordings**: paste a link to a video or drop in a file for a timed transcript and notes.
