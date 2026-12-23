@@ -48,6 +48,7 @@ private struct CallTypeList: View {
             }
             .padding(.leading, Theme.listInset)
             .padding(.vertical, 12)
+            .thinScrollBar()
         }
     }
 }
@@ -158,6 +159,8 @@ private struct CallTypeEditor: View {
                 Divider()
                 Button("Move to Bin…", action: model.delete)
             }
+            // The dots end where the page does.
+            .padding(.trailing, -7)
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
         }
     }

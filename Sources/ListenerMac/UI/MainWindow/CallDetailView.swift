@@ -22,7 +22,7 @@ struct CallDetailView: View {
             Figures(detail: detail)
                 .padding(.top, 24)
             Tabs(tabs: tabs, selection: $model.tab, label: "Show")
-                .overlay(alignment: .topTrailing) { copyButton }
+                .overlay(alignment: .trailingFirstTextBaseline) { copyButton }
                 .padding(.top, 28)
                 .padding(.bottom, 24)
             switch tab {
@@ -96,6 +96,8 @@ private struct CallHeading: View {
                 Divider()
                 Button("Move to Bin…", action: model.delete)
             }
+            // The dots end where the page does.
+            .padding(.trailing, -7)
         }
     }
 

@@ -86,6 +86,7 @@ struct TranscriptView: View {
                     .id(Self.bottom)
             }
             .padding(.horizontal, inset)
+            .thinScrollBar()
         }
         .modifier(SoftTopEdge())
         .defaultScrollAnchor(.bottom, for: .initialOffset)

@@ -1,9 +1,8 @@
 # Using Listener
 
 Listener runs as a menu bar app with a floating window, or from the terminal. Both
-capture your microphone as "Me" and the Mac's audio as "Them", transcribe them
-separately, suggest an answer when you press a hotkey, and save the call with a
-summary when you stop.
+capture your microphone and the Mac's audio, transcribe them separately, suggest an
+answer when you press a hotkey, and save the call with a summary when you stop.
 
 ## First run
 
@@ -68,7 +67,7 @@ summary when you stop.
 
    | Permission | Used for | Where to change it |
    | --- | --- | --- |
-   | Microphone | "Me", and [dictation](#dictation) | System Settings > Privacy & Security > Microphone |
+   | Microphone | "You", and [dictation](#dictation) | System Settings > Privacy & Security > Microphone |
    | System Audio Recording | "Them" (default tap backend) | Privacy & Security > Screen & System Audio Recording, "System Audio Recording Only" |
    | Screen Recording | [Screen answers](#screen-answers), and "Them" with `capture.systemAudioBackend` set to `sck` | Same pane, "Screen & System Audio Recording" |
    | Speech Recognition | Only with `speech.provider` set to `apple`, and only if macOS asks | Privacy & Security > Speech Recognition |
@@ -766,11 +765,11 @@ keep the key in `~/Library/Application Support/Listener/.env` instead.
   macOS no longer applies it to the new build; run `tccutil reset All local.listener`
   and press Start again so macOS asks afresh (this resets Listener's microphone access
   too).
-- **"Them" is gibberish while "Me" is fine.** Check the log for "audio arrives at":
+- **"Them" is gibberish while "You" is fine.** Check the log for "audio arrives at":
   Listener measures the rate the Mac's audio really arrives at and corrects it when Core
   Audio misreports it, as it does for AirPods in call mode. "Them formats" lines show
   what Core Audio reported at each start.
-- **"Me" picks up the other side.** You are on speakers. Use headphones, or set
+- **"You" picks up the other side.** You are on speakers. Use headphones, or set
   `capture.voiceProcessing` to `true`.
 - **No microphone with the lid closed.** The built-in mics are off in clamshell mode;
   plug in a headset or USB mic.

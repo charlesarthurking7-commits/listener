@@ -523,7 +523,9 @@ read like an instrument: calm, exact, and lit only where something is happening.
   (`MarginLayout`). Where the page is narrow the name goes above.
 - **Structure from type and space.** The system face throughout: it is drawn for these
   sizes on a Mac's screen and covers every language a call can be in. Figures are set wide, so data
-  reads as a readout. A line is drawn only between rows of one list.
+  reads as a readout; only in a column or on a clock do all digits have one width. A line is
+  drawn only between rows of one list. A scroll bar that macOS keeps in view, as it does with
+  a mouse, is a 6 pt bar with no track.
 - **Three colours, one meaning each.** Cyan is the user's side: what they said, what is
   theirs to do, what they could say next. Red is recording, and nothing else. Amber is a
   problem. Buttons are the text colour, ticks and "ready" are grey.
@@ -551,7 +553,8 @@ read like an instrument: calm, exact, and lit only where something is happening.
 `Buttons.swift`, `Controls.swift` and `PageLayout.swift` hold the parts every view is made
 from. `swift run listener snapshot <folder>` pictures every screen and state, light and
 dark, from the app's own windows with invented data; CI keeps them as the `screens`
-artifact, and a change to a view is judged on those, not on the code. The command is in
+artifact, and a change to a view is judged on those, not on the code. It fails when a page
+is blank or two states that should differ come out the same. The command is in
 debug builds only: its 2x screen and its pictures come from private parts of macOS.
 
 ## 3. Architecture

@@ -20,7 +20,10 @@ struct DailyWords: View {
 
     var body: some View {
         let days = days
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(caption(days))
+                .font(.clock)
+                .foregroundStyle(hovered == nil ? Theme.tertiaryText : Theme.text)
             Canvas { context, size in
                 draw(days, in: context, size: size)
             }
@@ -34,10 +37,6 @@ struct DailyWords: View {
                     hovered = nil
                 }
             }
-            Text(caption(days))
-                .font(.clock)
-                .foregroundStyle(hovered == nil ? Theme.tertiaryText : Theme.text)
-                .padding(.top, 8)
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.width

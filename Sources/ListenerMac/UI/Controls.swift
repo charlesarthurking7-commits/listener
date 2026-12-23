@@ -76,18 +76,20 @@ struct SelectMenu<Content: View>: View {
 
     var body: some View {
         Menu(content: content) {
-            HStack(spacing: 5) {
-                Text(title)
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(Theme.tertiaryText)
-            }
-            .font(.row)
-            .foregroundStyle(Theme.text)
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .frame(height: 28)
+            Text(title)
+                .font(.row)
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .padding(.trailing, 14)
+                // Beside the text it would lift the baseline a row lines up on.
+                .overlay(alignment: .trailing) {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(Theme.tertiaryText)
+                }
+                .padding(.leading, 10)
+                .padding(.trailing, 8)
+                .frame(height: 28)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)

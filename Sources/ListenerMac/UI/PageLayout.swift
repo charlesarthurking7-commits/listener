@@ -12,6 +12,7 @@ struct Page<Content: View>: View {
                 .padding(.top, 12)
                 .padding(.bottom, 48)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .thinScrollBar()
         }
     }
 }

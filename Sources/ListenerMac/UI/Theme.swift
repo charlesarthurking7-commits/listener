@@ -32,6 +32,9 @@ enum Theme {
     /// Around a window or a sheet, to part it from what is behind.
     static let edge = adaptive(light: 0x101214, dark: 0xFFFFFF, alpha: (0.13, 0.12), contrast: (0.5, 0.5))
 
+    /// A scroll bar that is always in view: 3:1 on the sheet.
+    static let scrollBar = adaptive(light: 0x101214, dark: 0xFFFFFF, alpha: (0.46, 0.36), contrast: (0.7, 0.7))
+
     // MARK: Text
 
     static let text = adaptive(light: 0x121417, dark: 0xECEEF1)
@@ -135,8 +138,9 @@ extension Font {
     static let small = Font.system(size: 11)
     /// Times and counts, which line up from one row to the next.
     static let clock = Font.system(size: 12).monospacedDigit()
-    static let readout = Font.system(size: 19, weight: .medium).width(.expanded).monospacedDigit()
-    static let largeReadout = Font.system(size: 30, weight: .medium).width(.expanded).monospacedDigit()
+    /// Figures that stand alone, so each digit has its own width.
+    static let readout = Font.system(size: 19, weight: .medium).width(.expanded)
+    static let largeReadout = Font.system(size: 30, weight: .medium).width(.expanded)
     static let code = Font.system(size: codeSize, design: .monospaced)
 
     static let codeSize: CGFloat = 12.5

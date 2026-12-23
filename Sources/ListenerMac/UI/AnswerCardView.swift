@@ -264,6 +264,7 @@ private struct AnswerText: View {
             } action: { newHeight in
                 height = newHeight
             }
+            .thinScrollBar()
         }
         .frame(height: min(max(height, 24), maxHeight))
         .scrollIndicators(height > maxHeight ? .visible : .never)

@@ -134,15 +134,23 @@ private struct SavedStatus: View {
     let outcome: CallOutcome
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Call saved")
-                .font(.rowStrong)
-            if let duration = outcome.duration {
-                Text(DisplayFormat.clock(duration))
-                    .font(.clock)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Call saved")
+                    .font(.rowStrong)
+                if let duration = outcome.duration {
+                    Text(DisplayFormat.clock(duration))
+                        .font(.clock)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            if outcome.writingSummary {
+                Text("Writing the summary")
+                    .font(.detail)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
+        .lineLimit(1)
         .accessibilityElement(children: .combine)
     }
 }

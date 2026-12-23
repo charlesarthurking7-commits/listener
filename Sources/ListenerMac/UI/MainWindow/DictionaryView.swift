@@ -22,6 +22,7 @@ struct DictionaryView: View {
             .padding(.top, 4)
             .padding(.bottom, 48)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .thinScrollBar()
         }
     }
 }

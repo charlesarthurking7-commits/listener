@@ -135,7 +135,7 @@ public enum Readiness {
         switch permission {
         case .granted:
             ReadinessItem(
-                id: "microphone", title: "Microphone", detail: "Allowed. Your voice is the \"Me\" channel.",
+                id: "microphone", title: "Microphone", detail: "Allowed. Your voice is \"You\" in the transcript.",
                 status: .ready, fix: nil, summary: "Allowed")
         case .notDetermined:
             ReadinessItem(
@@ -154,7 +154,8 @@ public enum Readiness {
         switch screenRecording {
         case nil where heard:
             ReadinessItem(
-                id: "systemAudio", title: "System audio", detail: "Allowed. The Mac's audio is the \"Them\" channel.",
+                id: "systemAudio", title: "System audio",
+                detail: "Allowed. The Mac's audio is \"Them\" in the transcript.",
                 status: .ready, fix: nil, summary: "Allowed")
         case nil:
             ReadinessItem(

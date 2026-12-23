@@ -123,6 +123,7 @@ private struct CallList: View {
             }
             .padding(.leading, Theme.listInset)
             .padding(.bottom, 24)
+            .thinScrollBar()
         }
     }
 
