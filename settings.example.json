@@ -97,6 +97,7 @@
       "thinking": "adaptive",
       "maxTokens": 4000
     },
+    "promptApps": ["Warp", "cmux", "Terminal"],
     "formattedLists": true,
     "learnWords": true,
     "vocabulary": [],

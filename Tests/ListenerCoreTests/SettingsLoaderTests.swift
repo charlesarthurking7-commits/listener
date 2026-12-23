@@ -38,6 +38,11 @@ final class SettingsLoaderTests {
         #expect(settings.prices.models["claude-sonnet-5-6"] == PriceTable.standard.models["claude-sonnet-5-6"])
     }
 
+    @Test func aListReplacesTheDefaultList() throws {
+        #expect(try decode(#"{"dictation": {"promptApps": ["Ghostty"]}}"#).0.dictation.promptApps == ["Ghostty"])
+        #expect(try decode(#"{"dictation": {"promptApps": []}}"#).0.dictation.promptApps.isEmpty)
+    }
+
     @Test func nullClearsAnOptionalSetting() throws {
         let (settings, warnings) = try decode(#"{"speech": {"googleProjectID": null, "googleCredentialsFile": null}}"#)
         #expect(settings.speech.googleProjectID == nil)

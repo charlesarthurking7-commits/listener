@@ -141,6 +141,41 @@ struct DictationTidierTests {
         #expect(request.cacheSystem)
     }
 
+    @Test(arguments: ["Warp", "cmux", "Terminal"])
+    func whatIsSaidToAnAgentIsWrittenUpAsAPrompt(app: String) async throws {
+        let model = ScriptedLanguageModel(answer: "Run the tests again.")
+        let result = await tidier(model, vocabulary: ["Pelican"])
+            .tidy("um run the tests again", for: DictationTarget(appName: app))
+        let request = try #require(model.requests.first)
+        #expect(request.system.hasPrefix("You turn dictation into a prompt for an AI agent."))
+        #expect(!request.system.contains("An email gets its greeting"))
+        #expect(request.system.contains("spell it exactly like this: Pelican."))
+        #expect(request.system.contains("<about_speaker>\nI'm Charlie.\n</about_speaker>"))
+        #expect(request.userText.contains("App: \(app)"))
+        #expect(result.text == "Run the tests again.")
+    }
+
+    @Test func everywhereElseTheWordsAreTextToType() async throws {
+        for target in [outlook, DictationTarget(), DictationTarget(windowTitle: "Terminal")] {
+            let model = ScriptedLanguageModel(answer: "Run the tests again.")
+            _ = await tidier(model).tidy("um run the tests again", for: target)
+            let request = try #require(model.requests.first)
+            #expect(request.system.hasPrefix("You turn dictation into the text the speaker meant to type."))
+            #expect(!request.system.contains("AI agent"))
+        }
+    }
+
+    @Test func promptAppsGoByNameOrBundleIDInAnyCase() {
+        var settings = DictationSettings()
+        settings.promptApps = ["claude", "com.mitchellh.ghostty"]
+        #expect(settings.isPrompt(for: DictationTarget(appName: "Claude", bundleID: "com.anthropic.claudefordesktop")))
+        #expect(settings.isPrompt(for: DictationTarget(appName: "Ghostty", bundleID: "com.mitchellh.ghostty")))
+        #expect(!settings.isPrompt(for: DictationTarget(appName: "Claude Notes")))
+        #expect(!settings.isPrompt(for: DictationTarget(appName: "Warp")))
+        settings.promptApps = []
+        #expect(!settings.isPrompt(for: DictationTarget(appName: "Warp")))
+    }
+
     @Test func withNoTimeLeftNothingIsAsked() async {
         let model = ScriptedLanguageModel(answer: "Hello there.")
         let result = await tidier(model).tidy("um hello there", for: outlook, within: .zero)

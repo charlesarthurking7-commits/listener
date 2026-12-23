@@ -468,6 +468,31 @@ took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
   and replacing them with the tidied text (most dictation goes into a terminal, which
   can't dependably take text back); a faster model; stopping by itself after a silence.
 
+### 2.15 Dictation to an AI agent: a second set of instructions
+Most dictation goes to agents in a terminal, and people think aloud when they do it: the
+request comes last, after the reasons. In the apps in `dictation.promptApps` the tidier
+gets instructions that put the request first and keep everything said about it. They
+share the clean-up rules with the ordinary ones, which are unchanged to the character
+everywhere else.
+
+- **Which app, not what was said.** The app is known before the request is sent, so
+  nothing waits on a guess, and each set of instructions is the same every time and
+  stays cached. Warp, cmux and Terminal are on; any app can be added by name or bundle ID.
+- **It takes no longer.** 21 made-up dictations of 8 to 292 words, sent twice each to
+  Sonnet 5.6 with each set, took 0.67 s at the median both ways. The instructions are
+  about 600 tokens longer, read from the cache.
+- **An answer is not a reason.** Asked only to put an answer to the agent before a new
+  request, it took "it's just not even worth it", said about the agent's last idea, for a
+  remark about the thing asked for next, in 5 of 7 tries. Terminals may not share what is
+  on the screen, so the instructions now say that an opening verdict is about what the
+  agent said. It then stayed one in 24 of 24, 18 of them on dictations not tried before.
+- **Weak hedges can go.** "Maybe", "I think" and "I'm not sure" were kept every time. "I
+  guess move it to the main menu" became "Move it", and an instruction naming "I guess"
+  did not change that, so it was left out.
+- **Not done:** headings and bold (a terminal shows the marks); asking the speaker about
+  what they left vague, which the agent does better with the code in front of it; adding
+  the checks or success criteria a prompt guide would suggest, as they would be ours.
+
 ## 3. Architecture
 
 ### 3.1 Modules
@@ -479,7 +504,8 @@ ListenerCore  (Foundation only, builds and tests on Linux)
   Transcription/  SpeechToTextProvider protocol, the on-device rotating stream logic
   Transcript/     Turn, TranscriptSnapshot, TurnDetector, ConversationScript
   Answering/      LanguageModelProvider protocol, PromptBuilder, TranscriptWindow
-  Dictation/      FnTapDetector, DictationRecorder, DictationTidier (the clean-up prompt),
+  Dictation/      FnTapDetector, DictationRecorder, DictationTidier (the clean-up prompt
+                  and the one for AI agents),
                   TidyAhead (tidying at each pause, checked at the stop),
                   DictationFormatting (lists as HTML), PressEnter (the spoken Return),
                   CorrectionFinder and LearnedDictionary (words learned from

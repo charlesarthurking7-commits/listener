@@ -31,6 +31,8 @@ final class DictionaryModel {
     }
 
     private(set) var words: [Word] = []
+    /// The apps dictated into so far, by name.
+    private var dictatedApps: [String] = []
     var filter = Filter.all
     var query = ""
     var message: String?
@@ -38,12 +40,14 @@ final class DictionaryModel {
     let store: SettingsStore
     private let dictation: DictationController
     private let file: URL
+    private let statsFile: URL
     @ObservationIgnored private let watcher = FolderWatcher()
 
     init(dictation: DictationController, store: SettingsStore, environment: AppEnvironment) {
         self.dictation = dictation
         self.store = store
         file = environment.paths.dictionaryFile
+        statsFile = environment.paths.dictationStatsFile
     }
 
     var shown: [Word] {
@@ -62,6 +66,20 @@ final class DictionaryModel {
     }
 
     var learnedCount: Int { words.filter { $0.source == .learned }.count }
+
+    /// The apps offered for prompts: the ones already chosen, the usual ones, and every
+    /// other app dictated into.
+    var promptAppChoices: [String] {
+        var seen: Set<String> = []
+        return (store.settings.dictation.promptApps + DictationSettings().promptApps + dictatedApps)
+            .filter { seen.insert($0.lowercased()).inserted }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    func setPromptApp(_ app: String, on: Bool) {
+        let others = store.settings.dictation.promptApps.filter { $0.lowercased() != app.lowercased() }
+        store.set(on ? others + [app] : others, at: "dictation.promptApps")
+    }
 
     func refresh() {
         store.reload()
@@ -115,6 +133,7 @@ final class DictionaryModel {
         }
         // Newest first: the file keeps them oldest first.
         words = learned.reversed() + vocabulary
+        dictatedApps = DictationStats.load(from: statsFile).map { Array($0.appNames.values) } ?? dictatedApps
     }
 
     private func load() -> LearnedDictionary {

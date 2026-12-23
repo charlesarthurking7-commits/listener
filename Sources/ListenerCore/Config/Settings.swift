@@ -220,6 +220,10 @@ public struct DictationSettings: Sendable, Codable, Equatable {
     /// once filled one in with words never said. Sonnet takes about 0.8 s, and no less when
     /// asked not to think.
     public var model = ModelSettings(model: "claude-sonnet-5-6", effort: "low", thinking: .adaptive, maxTokens: 4000)
+    /// Apps where you talk to AI agents, by name or bundle ID. What you dictate there is
+    /// written up as a prompt: what you want done first, with everything that goes with
+    /// it. An empty list turns this off.
+    public var promptApps = ["Warp", "cmux", "Terminal"]
     /// Paste lists as real lists in apps that take formatted text, such as Outlook,
     /// Notes, Teams and Slack. Other text, and other apps, get plain text.
     public var formattedLists = true
@@ -231,4 +235,10 @@ public struct DictationSettings: Sendable, Codable, Equatable {
     public var vocabulary: [String] = []
     /// A soft sound when dictation starts and stops.
     public var sounds = true
+
+    /// Whether what is dictated into `target` is a prompt for an AI agent.
+    public func isPrompt(for target: DictationTarget) -> Bool {
+        let names = [target.appName, target.bundleID].compactMap { $0?.lowercased() }
+        return promptApps.contains { names.contains($0.lowercased()) }
+    }
 }

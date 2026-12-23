@@ -220,6 +220,7 @@ struct SelectMenu<Content: View>: View {
 }
 
 private struct SelectButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -230,8 +231,11 @@ private struct SelectButtonStyle: ButtonStyle {
             .padding(.leading, 10)
             .padding(.trailing, 8)
             .frame(height: 28)
-            .background(configuration.isPressed || hovering ? Theme.controlPressed : Theme.control, in: shape)
+            .background(
+                configuration.isPressed || (hovering && isEnabled) ? Theme.controlPressed : Theme.control, in: shape
+            )
             .overlay { shape.strokeBorder(Theme.border, lineWidth: 1) }
+            .opacity(isEnabled ? 1 : 0.45)
             .contentShape(shape)
             .onHover { hovering = $0 }
     }

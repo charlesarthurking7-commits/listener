@@ -245,8 +245,8 @@ figure for everything; click it for what it went on: calls, recordings and dicta
   on it, paste text or a link, add a call type, or rename, duplicate or delete one.
   **Use for the next call** picks it for the next Start.
 - **Dictionary.** The words dictation spells your way, learned or added, with what each
-  was heard as, and dictation's own switches: tidying, lists, learning, sounds, the
-  microphone and the recognizer.
+  was heard as, and dictation's own switches: tidying, prompt mode, lists, learning,
+  sounds, the microphone and the recognizer.
 - **Insights.** How much you dictate: the words, all time and this week, and the number
   of dictations; your speed in words a minute (from fn fn to fn, pauses included) next
   to typing at 40; the time that saves; the apps your words went into; and your streak,
@@ -476,6 +476,16 @@ microphone level while it listens, then ripples while it works.
   people the way a mention you type is. It keeps your words and never
   answers a question you dictate. Without an API key, or if Claude is slow or fails, the
   words are typed as heard.
+- **Prompt mode, for AI agents.** In Warp, cmux and Terminal, what you say is written up
+  as a prompt instead of a message: what you want done comes first, even if you got to it
+  last, then the reasons and limits that go with it, each said once. If you were
+  answering the agent, your answer stays in front. Every requirement stays, a doubt stays
+  a doubt, a question stays a question, and nothing you didn't say is added. A short
+  reply is only tidied; a long one with several tasks gets a list. "Package dot json" is
+  written `package.json`, and files the agent has just named are spelt as they are on the
+  screen, where the terminal shares its text. Choose the apps under **Dictionary**,
+  **Prompt mode**, which lists every app you have dictated into, or in
+  `dictation.promptApps` by name or bundle ID; an empty list turns it off.
 - **It starts before you stop.** Claude takes a second or two to tidy a dictation, so
   Listener doesn't wait for the stop to ask. Each time you pause it works out what you
   have said so far and sends that to be tidied, and drops it if you carry on. When you
@@ -680,7 +690,7 @@ want to change: anything left out keeps its default, at every level.
 | `storage` | Sessions folder, recordings folder, retention in days, whether to keep a call's audio |
 | `hotkeys` | The twelve hotkeys |
 | `window` | Always on top, opacity, Dock icon, menu bar icon |
-| `dictation` | Whether fn fn dictates, the microphone (`built-in` or `default`), the recognizer (`parakeet` or `apple`), tidying, its model and whether it starts at each pause (`tidyAhead`), formatted lists, learning words from corrections, vocabulary, sounds |
+| `dictation` | Whether fn fn dictates, the microphone (`built-in` or `default`), the recognizer (`parakeet` or `apple`), tidying, its model and whether it starts at each pause (`tidyAhead`), the apps where it writes prompts for AI agents (`promptApps`), formatted lists, learning words from corrections, vocabulary, sounds |
 | `prices` | Dollars per million tokens per model and per minute of speech-to-text, for the cost display |
 
 The window reads the file again on every Start, so changes apply to the next call.

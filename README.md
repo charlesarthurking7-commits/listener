@@ -91,10 +91,12 @@ Press fn twice, speak, and press fn again. The words are recognised on the Mac b
 Parakeet Ultra on the Neural Engine, then tidied by Claude for the app you are typing
 into: fillers and false starts gone, corrections applied, and lists pasted as real lists
 in Outlook, Teams, Notes and Slack. Tidying starts at each pause, not at the stop, so
-the text is usually there within a second of it. Say "at Ed" to tag someone, and end
-with "press enter" to send the message. Fix a name it got wrong and it learns the
-spelling for next time. **Insights** shows how much you dictate, how fast, the time it
-saves over typing, the apps it goes into and your streak.
+the text is usually there within a second of it. In Warp, cmux and Terminal it is written
+up as a prompt for your AI agent: what you want first, with every limit and doubt kept,
+and nothing added. Say "at Ed" to tag someone, and end with "press enter" to send the
+message. Fix a name it got wrong and it learns the spelling for next time. **Insights**
+shows how much you dictate, how fast, the time it saves over typing, the apps it goes
+into and your streak.
 
 ## How it works
 

@@ -233,7 +233,8 @@ final class DictationController {
                 Log.dictation.error("Typed the words as heard: \(problem, privacy: .public)")
             }
             log(
-                heard: words, typed: tidied, pressesEnter: pressesEnter, settling: settledAt - stoppedAt,
+                heard: words, typed: tidied, asPrompt: settings.dictation.isPrompt(for: destination.target),
+                pressesEnter: pressesEnter, settling: settledAt - stoppedAt,
                 total: ContinuousClock.now - stoppedAt)
             guard !result.text.isEmpty else {
                 if pressesEnter {
@@ -442,15 +443,17 @@ final class DictationController {
 
     /// Counts and timings only, kept in the log so that speed can be compared over weeks.
     private func log(
-        heard: String, typed: TidyAhead.Tidied, pressesEnter: Bool, settling: Duration, total: Duration
+        heard: String, typed: TidyAhead.Tidied, asPrompt: Bool, pressesEnter: Bool, settling: Duration,
+        total: Duration
     ) {
         let words = DictationTidier.wordCount(heard)
         let settlingMs = Int(settling.inSeconds * 1000)
         let totalMs = Int(total.inSeconds * 1000)
         let dollars = String(format: "%.5f", cost(of: typed.result))
+        let form = asPrompt ? " as a prompt" : ""
         let thenReturn = pressesEnter ? " and pressed Return" : ""
         Log.dictation.notice(
-            "Dictated \(words) words\(thenReturn, privacy: .public): settled \(settlingMs) ms, typed \(totalMs) ms after stop, \(typed.outcome.description, privacy: .public), $\(dollars, privacy: .public)"
+            "Dictated \(words) words\(form, privacy: .public)\(thenReturn, privacy: .public): settled \(settlingMs) ms, typed \(totalMs) ms after stop, \(typed.outcome.description, privacy: .public), $\(dollars, privacy: .public)"
         )
     }
 }

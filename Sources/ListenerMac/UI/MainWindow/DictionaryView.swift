@@ -34,7 +34,7 @@ struct DictionaryView: View {
             ScrollView {
                 HStack(alignment: .top, spacing: 28) {
                     WordList(model: model)
-                    DictationOptions(store: model.store)
+                    DictationOptions(model: model, store: model.store)
                         .frame(width: 320)
                 }
                 .padding(.horizontal, Theme.pageInset)
@@ -193,6 +193,7 @@ private struct AddWord: View {
 
 /// Dictation's own settings, next to the words it uses.
 private struct DictationOptions: View {
+    let model: DictionaryModel
     let store: SettingsStore
 
     var body: some View {
@@ -212,6 +213,23 @@ private struct DictationOptions: View {
                     detail: "Fillers out, false starts fixed, set out the way you'd type it. About $0.003 each.",
                     isOn: dictation.tidy
                 ) { store.set($0, at: "dictation.tidy") }
+                Hairline()
+                OptionMenu(
+                    title: "Prompt mode",
+                    detail: dictation.tidy
+                        ? "In apps where you talk to AI agents, what you want done comes first."
+                        : "Needs Tidy up with Claude.",
+                    value: promptApps(dictation.promptApps)
+                ) {
+                    ForEach(model.promptAppChoices, id: \.self) { app in
+                        Toggle(
+                            app,
+                            isOn: Binding(
+                                get: { dictation.promptApps.contains { $0.lowercased() == app.lowercased() } },
+                                set: { model.setPromptApp(app, on: $0) }))
+                    }
+                }
+                .disabled(!dictation.tidy)
                 Hairline()
                 OptionSwitch(
                     title: "Paste lists as lists",
@@ -263,6 +281,14 @@ private struct DictationOptions: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
+        }
+    }
+
+    private func promptApps(_ apps: [String]) -> String {
+        switch apps.count {
+        case 0: "Off"
+        case 1: apps[0]
+        default: "\(apps.count) apps"
         }
     }
 }
