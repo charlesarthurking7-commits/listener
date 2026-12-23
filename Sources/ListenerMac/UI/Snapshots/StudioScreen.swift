@@ -59,15 +59,15 @@ import AppKit
             settings.setValue([mode], forKey: "modes")
 
             let blank = allocate("CGVirtualDisplay")
-            let made = blank?.perform(Selector(("initWithDescriptor:")), with: descriptor)
+            let made = blank?.perform(NSSelectorFromString("initWithDescriptor:"), with: descriptor)
             let display = made?.takeRetainedValue() as? NSObject
-            _ = display?.perform(Selector(("applySettings:")), with: settings)
+            _ = display?.perform(NSSelectorFromString("applySettings:"), with: settings)
             return display
         }
 
         /// One mode, in points. Its initialiser takes numbers, which `perform` cannot pass.
         private static func makeMode() -> NSObject? {
-            let selector = Selector(("initWithWidth:height:refreshRate:"))
+            let selector = NSSelectorFromString("initWithWidth:height:refreshRate:")
             guard let mode = allocate("CGVirtualDisplayMode"), let method = mode.method(for: selector) else {
                 return nil
             }
@@ -79,7 +79,7 @@ import AppKit
 
         private static func allocate(_ name: String) -> NSObject? {
             let type = NSClassFromString(name) as? NSObject.Type
-            return type?.perform(Selector(("alloc")))?.takeUnretainedValue() as? NSObject
+            return type?.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject
         }
 
         private static func useRetinaMode(of id: CGDirectDisplayID) {
