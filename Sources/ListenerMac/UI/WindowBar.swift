@@ -192,12 +192,14 @@ private struct StopButton: View {
 
     var body: some View {
         Button(action: model.stop) {
-            RoundedRectangle(cornerRadius: 2.5)
-                .fill(Theme.recording)
-                .frame(width: 10, height: 10)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(.white)
+                .frame(width: 9, height: 9)
                 .frame(width: 28, height: 28)
+                .background(Theme.recording, in: Circle())
         }
-        .buttonStyle(RowButtonStyle(isOn: true, radius: 14))
+        .buttonStyle(RowButtonStyle(radius: 14))
+        .padding(.leading, 4)
         .disabled(model.phase != .listening)
         .help(
             model.activeHotkeys[.toggleListening].map { "Stop listening and save the call (\($0.displayString))" }

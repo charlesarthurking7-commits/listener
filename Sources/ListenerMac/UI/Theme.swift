@@ -56,9 +56,12 @@ enum Theme {
     static let sidebarWidth: CGFloat = 204
     static let sheetInset: CGFloat = 8
     static let listWidth: CGFloat = 300
+    /// Around a list's rows, whose words are a further `rowInset` in: level with the page's.
+    static let listInset = pageInset - rowInset
+    static let rowInset: CGFloat = 12
     static let barHeight: CGFloat = 52
     /// What a page keeps clear at its sides.
-    static let pageInset: CGFloat = 32
+    static let pageInset: CGFloat = 28
     /// The widest a page's text runs, its margin included.
     static let pageWidth: CGFloat = 760
     static let radius: CGFloat = 8

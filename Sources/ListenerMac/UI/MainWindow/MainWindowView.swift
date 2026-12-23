@@ -80,7 +80,7 @@ private struct SheetBar: View {
             CallControl(model: model)
                 .padding(.leading, 6)
         }
-        .padding(.leading, Theme.pageInset - 8)
+        .padding(.leading, Theme.pageInset)
         .padding(.trailing, 14)
         .frame(height: Theme.barHeight)
         .background(WindowDragArea())

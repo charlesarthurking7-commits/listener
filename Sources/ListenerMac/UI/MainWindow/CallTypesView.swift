@@ -43,10 +43,10 @@ private struct CallTypeList: View {
                     .lineSpacing(3)
                     .foregroundStyle(Theme.tertiaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Theme.rowInset)
                     .padding(.top, 16)
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, Theme.listInset)
             .padding(.vertical, 12)
         }
     }
@@ -70,7 +70,7 @@ private struct CallTypeRow: View {
                     .font(.detail)
                     .foregroundStyle(Theme.tertiaryText)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Theme.rowInset)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

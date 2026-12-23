@@ -116,12 +116,12 @@ private struct CallList: View {
                     Text(retention)
                         .font(.small)
                         .foregroundStyle(Theme.tertiaryText)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, Theme.rowInset)
                         .padding(.top, 20)
                         .help("Set in Settings, under Storage and privacy. Older ones are deleted at launch.")
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, Theme.listInset)
             .padding(.bottom, 24)
         }
     }
@@ -140,7 +140,7 @@ private struct NoMatches: View {
         if model.isSearching {
             ProgressView()
                 .controlSize(.small)
-                .padding(12)
+                .padding(Theme.rowInset)
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Nothing matches \u{201C}\(model.query)\u{201D}")
@@ -150,7 +150,7 @@ private struct NoMatches: View {
                     .lineSpacing(3)
                     .foregroundStyle(Theme.tertiaryText)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Theme.rowInset)
             .padding(.top, 14)
         }
     }
@@ -172,7 +172,7 @@ private struct GroupHeading: View {
                     .foregroundStyle(Theme.tertiaryText)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Theme.rowInset)
         .padding(.top, 16)
         .padding(.bottom, 6)
     }
@@ -225,7 +225,7 @@ private struct CallRow: View {
                         .help("To do from this call")
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Theme.rowInset)
             .padding(.vertical, 9)
         }
         .buttonStyle(RowButtonStyle(isOn: isOn))

@@ -4,9 +4,13 @@ import SwiftUI
 /// Under the answer, so that nothing here ever moves it: the pages kept for the next
 /// plan, then notes about the app and the call.
 struct WindowNotes: View {
+    /// What the notes have to be parted from by a line.
+    enum Place {
+        case underBar, underAnswer, overTranscript
+    }
+
     let model: CallModel
-    /// Parted from it by a line.
-    let isUnderAnswer: Bool
+    let place: Place
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -37,8 +41,9 @@ struct WindowNotes: View {
             .padding(.leading, 18)
             .padding(.trailing, 12)
             .padding(.vertical, 11)
-            .overlay(alignment: .top) {
-                if !isFirst || isUnderAnswer {
+            .overlay(alignment: place == .overTranscript ? .bottom : .top) {
+                // The bar has a line of its own.
+                if !isFirst || place != .underBar {
                     Hairline()
                 }
             }
