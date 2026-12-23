@@ -229,9 +229,22 @@ jobs:
       - run: swift test --skip-build
         timeout-minutes: 5
       - run: scripts/build-app.sh
+        id: bundle
         if: ${{ !cancelled() }}
+      # Before macOS 26 the floating window has no Liquid Glass and falls back to another look.
+      - run: build/Listener.app/Contents/MacOS/listener snapshot build/screens
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        with:
+          name: screens-macos-15
+          path: build/screens/*.png
+          if-no-files-found: error
       - run: scripts/package-app.sh && scripts/verify-app.sh
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
       - name: The hardened runtime with Core ML and yt-dlp
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         timeout-minutes: 12
         run: |
           listener=build/Listener.app/Contents/MacOS/listener
