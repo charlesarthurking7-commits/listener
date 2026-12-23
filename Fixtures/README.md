@@ -1,4 +1,6 @@
-# Replay fixtures
+# Fixtures
+
+Recorded calls for replay, and [screens](#screens) for the answers that work from one.
 
 Three short mock broker calls for replay mode and the end-to-end tests. Each directory
 holds the two channels exactly as the capture layer would deliver them, plus the script
@@ -103,6 +105,28 @@ channel lengths that differ, a noise floor off -70 dBFS, sound outside a speaker
 lines, a line level outside -25 to -20 dBFS or peaking above -1 dBFS, a span more than
 60 ms looser than its speech, the other channel not quiet during a line (apart from the
 other speaker's own overlapping lines), or a gap between turns outside -0.3 to 1.2 s.
+
+## Screens
+
+`screens` holds pictures of five made-up tasks, as the app would send them from a MacBook
+Pro: a coding task, the same task with a bug in the code, a spreadsheet, a task over two
+pages, and one cut off by its window. To put them to Claude and check the answers:
+
+```sh
+SCREEN_EVALUATION=1 ANTHROPIC_API_KEY=... swift test --filter ScreenEvaluation
+```
+
+It goes through a real session, prints every answer with its times and cost, and takes a
+few minutes and well under a dollar. The Python that comes back is run on this Mac, on
+cases the task does not show. Models vary, so run it a few times before and after changing
+a prompt. Without `SCREEN_EVALUATION` the tests are skipped.
+
+The pictures are drawn from `screens/screens.html`. After a change there:
+
+```sh
+npm install --no-save playwright && npx playwright install chromium
+node Fixtures/screens/render.mjs
+```
 
 ## Limitations
 

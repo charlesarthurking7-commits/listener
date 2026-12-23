@@ -107,6 +107,27 @@ struct TerminalRendererTests {
                 == "\nAnswer failed: overloaded\n\n[0:00] Me    Hm.\n")
     }
 
+    @Test func aPlanAnotherAnswerTookOverFromIsPrintedWholeWhenDone() {
+        var renderer = TerminalRenderer(style: .plain)
+        _ = renderer.render(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan))
+        #expect(renderer.render(.answerText(id: 1, delta: "1. Jo")) == "1. Jo")
+        _ = renderer.render(.answerStarted(id: 2, tier: .quick, model: "sonnet"))
+        #expect(renderer.render(.answerText(id: 1, delta: "in the")) == "")
+        #expect(renderer.render(.answerText(id: 2, delta: "Yes.")) == "Yes.")
+
+        var plan = AnswerRecord(id: 1, tier: .deep, model: "opus", askedAt: 4, text: "1. Join the two.")
+        plan.screenAsk = .plan
+        let title = HotkeyAction.plan.title
+        #expect(renderer.render(.answerFinished(plan)) == "\n\n\(title) (opus)\n1. Join the two.\n\n")
+    }
+
+    @Test func aSolutionThatFailsInTheBackgroundSaysSoUnlessItWasStopped() {
+        var renderer = TerminalRenderer(style: .plain)
+        _ = renderer.render(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .solution))
+        #expect(renderer.render(.answerFailed(id: 1, message: CallSession.cancelledMessage)) == "")
+        #expect(renderer.render(.answerFailed(id: 1, message: "overloaded")) == "Answer failed: overloaded\n")
+    }
+
     @Test func warningsSummaryAndStop() {
         var renderer = TerminalRenderer(style: .plain)
         #expect(renderer.render(.warning("Them has been silent for 30 s")) == "! Them has been silent for 30 s\n")

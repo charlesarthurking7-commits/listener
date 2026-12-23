@@ -278,7 +278,9 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   plan.
 - **The solution is written in the background.** On a hard kata it took over a minute,
   and a new request used to cancel the answer in flight. It now keeps going whatever
-  else is asked, and never takes the card from the plan being read.
+  else is asked, and never takes the card from the plan being read. A plan carries on in
+  the same way when another answer takes the card (23 December 2026): with 7 to 9 s before
+  its first word, a quick answer asked for meanwhile used to end it, and its solution.
 - **The plan and solution stay for the whole call.** Other answers are shown back to the
   model for five minutes; a question about the solution can come half an hour later.
 - **Pages kept for the plan.** A task is often longer than one screen, with its data in
@@ -290,6 +292,9 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   picture is named in the request ("Kept page 1:", "My screen now:"). On pictures the
   size of a real screen (1.1 MB), two kept pages moved the start of the response from
   1.5 s to 4.4 s after the press.
+- **A solution written again is sent the plan's own screen too**, as one more kept page.
+  The task is often no longer on the screen by then, and without it the solution had only
+  the plan's words to go by.
 - **A question goes without the kept pages**, so it stays quick, and learns what they
   said from the plan and solution. On its own that made it call the README's rules "my
   assumption" in four follow-ups of four; told that the plan and solution were written
@@ -322,6 +327,15 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   4,784 patches of 28 px, which is 2383 x 1540 on a MacBook Pro's display. A larger
   picture is scaled down again on arrival. It read as well as the task's window alone,
   and needs no choosing.
+- **Large displays stay legible, so there is no cropping, tiling or text recognition.**
+  Checked on 23 December 2026 with random code at 12 px and figures at 13 px, drawn in
+  Chromium, scaled as the app does and read back by Opus 5.6. Every one of the 23 to 52
+  code words and 84 figures was right on a 5K or 6K display, on a 4K one without scaling,
+  and on one 5120 px wide (0.5 px sent for each point). One figure in 84 was misread at
+  3440 px. The 4K one was read whole, the others from a part of the picture at the size
+  sent. Not checked: Sonnet, which answers questions, and macOS's own text rendering.
+- **The display with the front window**, not the largest: a call can fill one display while
+  the task is in a smaller window of the same browser on another.
 - **No plan without the picture.** A question or a solution whose picture cannot be taken
   goes from the transcript and says so. A plan fails instead, with the reason: written
   blind it was a guess that stayed the call's plan, with a solution built on it and the
@@ -331,6 +345,9 @@ on a 2560x1440 display), with the real prompt and an interview call type:
 - **JPEG at quality 0.95.** At 0.85 the model misread the syntax-coloured code in four
   answers of six; at 0.95 in none of six, the same as PNG, which is several times larger
   once a screen has photos or video on it.
+- **Tasks that are not code, and tasks cut off.** The solution's rules spoke only of code,
+  and nothing asked the plan to say that part of the task was out of view. Both now have a
+  rule. Neither has been measured yet: `Fixtures/README.md` says how.
 - No draft ahead for these, since a draft would mean picturing the screen unasked. The
   picture is not saved with the call.
 

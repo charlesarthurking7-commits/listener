@@ -352,6 +352,9 @@ live coding round, or something someone is sharing.
   written in the background: the plan stays on the card, the card says "Writing the
   solution…" then "Solution ready", and other answers can be asked for meanwhile
   without stopping it. Press **Show**, or step to it with Control-Option-].
+- **Other answers don't stop a plan either.** Ask for one while the plan is being written
+  and the plan carries on behind it, with its solution to follow. Press Plan to bring it
+  back. Escape while it is on the card stops it.
 - **A question knows the plan and the solution**, however long ago they were written,
   until you ask for a new plan. It answers what was asked, such as "why did you do it
   that way?", and doesn't write the solution out again: step back to it instead.
@@ -370,17 +373,21 @@ live coding round, or something someone is sharing.
   the menu, forgets the plan and solution before it and stops a solution still being
   written. Have the task on screen when you press it.
 - **A task on more than one screen is kept a page at a time.** When the task is longer
-  than the screen, or its data or a second file is in another tab, press Control-Option-K
-  on each page you are about to leave, then ask for the plan on the last one. The plan
-  reads the kept pages and the screen together, and so does its solution, including one
-  written again. Up to six pages are kept; the cross on "2 pages kept for the plan"
-  forgets them, and a plan that fails or is stopped hands them to the next. Each page is
-  another picture to send, so the plan and solution start a little later.
+  than the screen, or its data or a second file is in another tab, press
+  Control-Option-K on each page you are about to leave, then ask for the plan on the
+  last one. The plan reads the kept pages and the screen together, and so does its
+  solution, including one written again, which is also sent the screen the plan was made
+  from. Up to six pages are kept; the cross on "2 pages kept for the plan" forgets them,
+  and a plan that fails or is stopped hands them to the next. Each page is another
+  picture to send, so the plan and solution start a little later.
 - **A question sees only the screen as it is.** It knows what the kept pages said through
   the plan and the solution. For anything they leave out, have that page on screen when
   you press.
 - Only what is visible counts. Keep the code being asked about on screen, not scrolled
-  away or in another tab.
+  away or in another tab. When part of a task is cut off, the plan is told to end by
+  saying which.
+- **It need not be code.** For a spreadsheet the solution is the formulas, each under the
+  cell it goes in; for figures or a written question, the answer and its working.
 - Nothing is pictured at any other time, and the other answers never look at the screen.
   The picture leaves out Listener's own windows and is not saved with the call.
 - The plan and the solution run on the model under **Plan and solution** in Settings
@@ -392,8 +399,10 @@ live coding round, or something someone is sharing.
   then quit and reopen Listener. macOS only applies it after a restart, so do this
   before the call you want it on. Without it, the answer still comes, from the call
   alone, and a notice says the picture was missing.
-- The display pictured is the one holding the frontmost app's window. Sharing your whole
-  screen on the call changes nothing: the picture is taken by your Mac, not the call.
+- The display pictured is the one with the window you are working in: the front window of
+  the frontmost app. With a call and a task in two windows of one browser, click in the
+  task's window before you press. Sharing your whole screen on the call changes nothing:
+  the picture is taken by your Mac, not the call.
 
 ## Recordings
 
