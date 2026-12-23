@@ -249,11 +249,7 @@ final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
             return nil
         }
         if let pending = pendingRestart {
-            // A configuration change is skipped while the engine runs, so a device change
-            // that comes in behind one must take its place or it is lost.
-            if pending == .audioConfigurationChanged {
-                pendingRestart = reason
-            }
+            pendingRestart = pending.merged(with: reason)
             return nil
         }
         pendingRestart = reason
