@@ -45,12 +45,12 @@ struct PromptBuilderTests {
 
     @Test func contextAboutTheUserGoesIntoTheSystemPrompt() {
         var answers = AnswerSettings()
-        answers.context = "  Trading Operations Engineer at Pelican, on calls with brokers.\n"
+        answers.context = "  Support engineer at Ashgrove, on calls with customers.\n"
         let request = PromptBuilder(answers: answers).answerRequest(
             tier: .quick, transcript: TranscriptSnapshot(), now: 0)
         #expect(
             request.system.hasSuffix(
-                "About Me, in their own words:\nTrading Operations Engineer at Pelican, on calls with brokers."))
+                "About Me, in their own words:\nSupport engineer at Ashgrove, on calls with customers."))
     }
 
     @Test func transcriptComesBeforeTheVolatileBlock() {
@@ -230,9 +230,9 @@ struct PromptBuilderTests {
 
     @Test func theSummaryKnowsWhoMeIs() {
         var answers = AnswerSettings()
-        answers.context = "I'm Charlie King. People on my calls call me Charlie."
+        answers.context = "I'm Robin Hale. People on my calls call me Rob."
         let request = PromptBuilder(answers: answers).summaryRequest(turns: turns, settings: SummarySettings())
-        #expect(request.system.contains("About Me, in their own words:\nI'm Charlie King."))
+        #expect(request.system.contains("About Me, in their own words:\nI'm Robin Hale."))
         #expect(!builder.summaryRequest(turns: turns, settings: SummarySettings()).system.contains("About Me"))
     }
 

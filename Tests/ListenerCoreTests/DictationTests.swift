@@ -37,12 +37,12 @@ struct DictationTidierTests {
 
     @Test func theRequestCarriesTheTargetVocabularyAndSpeaker() async throws {
         let model = ScriptedLanguageModel(answer: "OK.")
-        _ = await tidier(model, vocabulary: ["Pelican", " ", "MT5"]).tidy("ok", for: outlook)
+        _ = await tidier(model, vocabulary: ["Ashgrove", " ", "MT5"]).tidy("ok", for: outlook)
         let request = try #require(model.requests.first)
         #expect(request.settings == DictationSettings().model)
         #expect(request.userText.contains("<target>\nApp: Microsoft Outlook\nWindow: Re: FIX drops\n</target>"))
         #expect(request.userText.hasSuffix("<transcript>\nok\n</transcript>"))
-        #expect(request.system.contains("spell it exactly like this: Pelican, MT5."))
+        #expect(request.system.contains("spell it exactly like this: Ashgrove, MT5."))
         #expect(request.system.contains("<about_speaker>\nI'm Charlie.\n</about_speaker>"))
     }
 

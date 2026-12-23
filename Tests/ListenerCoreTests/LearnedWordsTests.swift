@@ -7,7 +7,7 @@ struct CorrectionFinderTests {
     private static let common: Set<String> = [
         "hi", "thanks", "for", "the", "update", "can", "you", "send", "it", "to", "by", "wednesday", "friday",
         "thursday", "check", "fix", "logs", "fills", "from", "today", "we", "need", "and", "i", "will", "call",
-        "affect", "effect", "this", "bursts", "brush", "cheers", "bridge", "on", "team", "meet", "at", "pelican",
+        "affect", "effect", "this", "bursts", "brush", "cheers", "bridge", "on", "team", "meet", "at", "falcon",
         "a", "quick", "one", "she", "is", "bye", "see",
     ]
 
@@ -39,7 +39,7 @@ struct CorrectionFinderTests {
 
     @Test func aNameCapitalisedMidSentenceIsLearned() {
         #expect(
-            corrections("Send it to pelican by Friday.", "Send it to Pelican by Friday.") == [fix("pelican", "Pelican")]
+            corrections("Send it to falcon by Friday.", "Send it to Falcon by Friday.") == [fix("falcon", "Falcon")]
         )
     }
 

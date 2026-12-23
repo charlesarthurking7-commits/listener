@@ -110,7 +110,7 @@ CALLS = [
             me("We're adding extra workers before the open, so it shouldn't."),
             them("Which of our accounts were affected, and by how much? Compliance want numbers today."),
             me("Um, I don't have the account list to hand. I'll pull it and send it over this afternoon.", gap=1.1),
-            them("And, er, will Pelican cover the slippage on the late fills?"),
+            them("And, er, will Ashgrove cover the slippage on the late fills?"),
             me(
                 "That's not my call, I'm afraid. I'll check with client services. "
                 "You'll get an incident report within five working days.",
