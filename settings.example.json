@@ -43,7 +43,7 @@
     },
     "transcriptBudgetTokens": 8000,
     "transcriptHardCapTokens": 60000,
-    "context": "I am a Trading Operations Engineer at Pelican, an FCA-regulated copy-trading SaaS platform. On these calls I speak with our brokers and liquidity providers about trade execution: fills, rejections, requotes and slippage, price feed gaps, FIX and API connectivity, symbol mappings, trading hours, margin, leverage and swap settings, and follow-ups to incidents. 'Them' is usually the broker's dealing desk, support or integration team. Suggest short answers I can say out loud. Never invent order IDs, account numbers, amounts or timestamps; if they are missing, suggest asking for them. Timestamps are UTC. For anything that could affect client funds or regulatory reporting, suggest confirming in writing and raising a ticket. Use British English.",
+    "context": "I am a support engineer at Ashgrove, which makes stock control software for warehouses. On these calls I speak with customers about late or missing stock updates, barcode scanners that drop off the network, API errors, user permissions, planned maintenance and follow-ups to incidents. 'Them' is usually the customer's warehouse manager or IT team. Suggest short answers I can say out loud. Never invent order numbers, account numbers, amounts or timestamps; if they are missing, suggest asking for them. For anything that could affect a customer's orders, suggest confirming in writing and raising a ticket. Use British English.",
     "draftAhead": false
   },
   "summary": {

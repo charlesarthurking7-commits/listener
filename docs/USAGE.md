@@ -524,7 +524,7 @@ microphone level while it listens, then ripples while it works.
   The field is read on the Mac only; just the learned words go to Claude, with later
   dictations. `dictation.learnWords` turns it off.
 - **Names and terms** can also go in `dictation.vocabulary`, for example
-  `["Pelican", "MT5", "Charlie King"]`. Your `answers.context` is used too.
+  `["Ashgrove", "MT5", "Robin Hale"]`. Your `answers.context` is used too.
 
 Set up, once:
 

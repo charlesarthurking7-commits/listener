@@ -6,14 +6,14 @@ Three short mock broker calls for replay mode and the end-to-end tests. Each dir
 holds the two channels exactly as the capture layer would deliver them, plus the script
 they were generated from.
 
-Everything in them is invented. Pelican is real only as the user's employer; the broker
-firms, people, account numbers, ticket references and figures are fictional.
+Everything in them is invented: the firms, people, account numbers, ticket references
+and figures are fictional.
 
 ## The calls
 
 | Directory | Length | Broker | What "Them" asks |
 | --- | --- | --- | --- |
-| `delayed-executions` | 64.1 s, 16 lines | Hannah, Kestrelmoor Markets | Why copy trades hit followers up to 30 s late after the US open, whether it is fixed, whether it will happen again, **which accounts were affected and by how much**, **whether Pelican will cover the slippage**, the incident reference |
+| `delayed-executions` | 64.1 s, 16 lines | Hannah, Kestrelmoor Markets | Why copy trades hit followers up to 30 s late after the US open, whether it is fixed, whether it will happen again, **which accounts were affected and by how much**, **whether Ashgrove will cover the slippage**, the incident reference |
 | `leverage-mirroring` | 61.1 s, 14 lines | Isla, Fernhall Securities | Why follower FR-720418 stopped mirroring after a 30:1 to 10:1 leverage change, why it doesn't just scale down, **whether the account is on fixed lot or proportional**, whether the missed trades will still open |
 | `rate-limits-maintenance` | 54.8 s, 13 lines | Ruth, Brackenfield Markets | The rate limit behind their 429s, **which of their keys makes the most calls**, what Saturday's GCP maintenance changes and whether copy trading is affected, what happens if it goes wrong |
 

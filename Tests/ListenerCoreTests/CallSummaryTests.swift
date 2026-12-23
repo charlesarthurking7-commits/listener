@@ -20,7 +20,7 @@ struct CallSummaryTests {
         - [ ] check with client services about the slippage
 
         ## Open questions
-        - Will Pelican cover the slippage on the late fills?
+        - Will Ashgrove cover the slippage on the late fills?
 
         ## Follow-up email
         Subject: INC-4471: delayed copy trades after the US open
@@ -50,7 +50,7 @@ struct CallSummaryTests {
                 .init(done: true, owner: "Them", text: "forward the complaints with account numbers", line: 12),
                 .init(done: false, owner: nil, text: "check with client services about the slippage", line: 13),
             ])
-        #expect(summary.openQuestions == ["Will Pelican cover the slippage on the late fills?"])
+        #expect(summary.openQuestions == ["Will Ashgrove cover the slippage on the late fills?"])
         #expect(summary.email?.subject == "INC-4471: delayed copy trades after the US open")
         #expect(
             summary.email?.body

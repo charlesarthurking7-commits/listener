@@ -72,7 +72,7 @@ struct DisplayFormatTests {
 
 struct ReadinessTests {
     private let ready = ReadinessInput(
-        microphone: .granted, speechProvider: "google", googleProjectID: "pelican-ops", googleCredentialsProblem: nil,
+        microphone: .granted, speechProvider: "google", googleProjectID: "ashgrove-ops", googleCredentialsProblem: nil,
         hasAnthropicKey: true)
 
     @Test func everythingInPlace() {
@@ -121,7 +121,7 @@ struct ReadinessTests {
         #expect(Readiness.check(input)[2].status == .blocking)
         #expect(Readiness.check(input)[2].fix == .editSettings)
 
-        input.googleProjectID = "pelican-ops"
+        input.googleProjectID = "ashgrove-ops"
         input.googleCredentialsProblem = "no application default credentials"
         #expect(Readiness.check(input)[2].detail == "Google credentials: no application default credentials")
         #expect(Readiness.check(input)[2].fix == .runInTerminal("gcloud auth application-default login"))
