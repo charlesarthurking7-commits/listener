@@ -97,11 +97,13 @@ Two design choices protect the budget:
 - An answer whose request has had no response after 2.5 s is sent a second time
   alongside the first, and whichever responds first is used. Responses normally start
   within a second: of 84 answers on real calls, the only two slower than 2.1 s waited
-  8 s each, 20 seconds apart on 9 November 2026. Only answers do this, since a summary
-  has nobody watching for it, and not an answer with pictures: megabytes take that long
-  to send, and a second copy would only share the line with the first. The single retry
-  after 10 s of silence stays, counted from when the request would have been sent at
-  2 Mbit/s, so a plan with kept pages is not given up on while it is still going out.
+  8 s each, 20 seconds apart on 9 November 2026. A second request the API turns away is
+  ignored, and the first is waited for. Tidying a dictation does the same; a summary
+  doesn't, since nobody is watching for it, nor does an answer with pictures: megabytes
+  take that long to send, and a second copy would only share the line with the first.
+  The single retry after 10 s of silence stays, counted from when the request would have
+  been sent at 2 Mbit/s, so a plan with kept pages is not given up on while it is still
+  going out.
 - With documents, the quick and deep system prompts are written to the prompt cache at
   Start and before they expire. A warm-up carries the tier's own thinking and effort,
   since both are part of the cached prompt. Sonnet 5.6 and Opus always think, and with
