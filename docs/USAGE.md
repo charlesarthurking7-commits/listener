@@ -717,8 +717,10 @@ need a restart.
 
 Mistakes are reported with the key that is wrong, for example
 `storage.retentionDays should be a whole number, but is "thirty"`. Unknown keys, such as
-a typo, are ignored with a warning. If the file has an error when the app starts, the
-app opens with defaults and shows the error; Start stays blocked until it is fixed.
+a typo, are ignored with a warning; a typo under `storage` also stops old calls being
+deleted until it is fixed, unless `storage.retentionDays` is set. If the file has an
+error when the app starts, the app opens with defaults and shows the error; Start stays
+blocked until it is fixed.
 
 ## API keys
 
