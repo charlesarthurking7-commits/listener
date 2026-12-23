@@ -1,14 +1,15 @@
 import AppKit
+import ListenerCore
 import QuartzCore
 import SwiftUI
 
-// The two things in the window that move on their own, the listening pulse and the
-// answer placeholder's shimmer, are Core Animation layers rather than SwiftUI
-// animations. Core Animation runs them in the render server, so a call that lasts an
-// hour costs the main thread nothing per frame. Both stop while the window is hidden
-// or covered, and stay still with Reduce Motion.
+// The things in the window that move on their own, the recording light, the bars for who
+// is speaking and the answer placeholder's shimmer, are Core Animation layers rather than
+// SwiftUI animations. Core Animation runs them in the render server, so a call that lasts
+// an hour costs the main thread nothing per frame. They stop while the window is hidden or
+// covered, and stay still with Reduce Motion.
 
-/// The red dot in the Listening pill, with a halo that keeps expanding from it.
+/// The recording light, with a halo that keeps expanding from it.
 struct ListeningPulse: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -18,6 +19,22 @@ struct ListeningPulse: NSViewRepresentable {
 
     func updateNSView(_ view: PulseView, context: Context) {
         view.reduceMotion = reduceMotion
+    }
+}
+
+/// Who is speaking right now, as a call's picture has them: the user above the line, the
+/// other side below it. A silent "Them" shows before anyone wonders why there are no words.
+struct HearingBars: NSViewRepresentable {
+    let hearing: Set<Speaker>
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeNSView(context: Context) -> HearingView {
+        HearingView()
+    }
+
+    func updateNSView(_ view: HearingView, context: Context) {
+        view.reduceMotion = reduceMotion
+        view.hearing = hearing
     }
 }
 
@@ -133,8 +150,8 @@ final class PulseView: OcclusionAwareLayerView {
     }
 
     override func applyColors(dark: Bool) {
-        halo.backgroundColor = NSColor.systemRed.cgColor
-        dot.backgroundColor = NSColor.systemRed.cgColor
+        halo.backgroundColor = NSColor(Theme.recording).cgColor
+        dot.backgroundColor = NSColor(Theme.recording).cgColor
     }
 
     override func setAnimating(_ animating: Bool) {
@@ -159,6 +176,86 @@ final class PulseView: OcclusionAwareLayerView {
         pulse.timingFunction = CAMediaTimingFunction(name: .easeOut)
         pulse.repeatCount = .infinity
         halo.add(pulse, forKey: "pulse")
+    }
+}
+
+final class HearingView: OcclusionAwareLayerView {
+    private static let reaches: [CGFloat] = [0.55, 0.9, 0.7, 1, 0.6, 0.8]
+    private static let barWidth: CGFloat = 2
+    private static let step: CGFloat = 4
+
+    private let bars: [Speaker: [CALayer]]
+    private var isAnimating = false
+
+    var hearing: Set<Speaker> = [] {
+        didSet {
+            for speaker in hearing.symmetricDifference(oldValue) {
+                animate(speaker)
+            }
+        }
+    }
+
+    override init(frame frameRect: NSRect) {
+        bars = Dictionary(uniqueKeysWithValues: Speaker.allCases.map { ($0, Self.reaches.map { _ in CALayer() }) })
+        super.init(frame: frameRect)
+        for (speaker, bars) in bars {
+            for bar in bars {
+                // Each bar grows away from the line between the two sides.
+                bar.anchorPoint = CGPoint(x: 0.5, y: speaker == .me ? 1 : 0)
+                bar.cornerRadius = Self.barWidth / 2
+                layer?.addSublayer(bar)
+            }
+            animate(speaker)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func layoutLayers() {
+        for (speaker, bars) in bars {
+            for (index, bar) in bars.enumerated() {
+                bar.bounds = CGRect(x: 0, y: 0, width: Self.barWidth, height: bounds.midY - 1)
+                bar.position = CGPoint(
+                    x: CGFloat(index) * Self.step + Self.barWidth / 2, y: bounds.midY + (speaker == .me ? -1 : 1))
+            }
+        }
+    }
+
+    override func applyColors(dark: Bool) {
+        for (speaker, bars) in bars {
+            let color = NSColor(speaker == .me ? Theme.accent : Theme.secondaryText).cgColor
+            for bar in bars {
+                bar.backgroundColor = color
+            }
+        }
+    }
+
+    override func setAnimating(_ animating: Bool) {
+        isAnimating = animating
+        Speaker.allCases.forEach(animate)
+    }
+
+    /// Speech keeps the bars moving at slightly different speeds; quiet leaves a row of dots.
+    private func animate(_ speaker: Speaker) {
+        let isHeard = hearing.contains(speaker)
+        for (index, bar) in (bars[speaker] ?? []).enumerated() {
+            let reach = Self.reaches[speaker == .me ? index : Self.reaches.count - 1 - index]
+            bar.removeAnimation(forKey: "speech")
+            bar.transform = CATransform3DMakeScale(1, isHeard ? reach : 0.22, 1)
+            guard isHeard, isAnimating else {
+                continue
+            }
+            let move = CABasicAnimation(keyPath: "transform.scale.y")
+            move.fromValue = reach
+            move.toValue = 0.3
+            move.duration = 0.24 + 0.04 * Double((index * 5) % 7)
+            move.autoreverses = true
+            move.repeatCount = .infinity
+            move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bar.add(move, forKey: "speech")
+        }
     }
 }
 

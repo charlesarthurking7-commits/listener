@@ -37,9 +37,6 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/listener"
 cp App/Info.plist "$app/Contents/Info.plist"
 cp App/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
-# Geist and Geist Mono, registered by the app at launch (Fonts.swift), with their licence.
-mkdir -p "$app/Contents/Resources/Fonts"
-cp App/Fonts/*.ttf App/Fonts/OFL.txt "$app/Contents/Resources/Fonts/"
 codesign --force --sign "$identity" "$app"
 
 echo "Built $app (signed with ${identity/#-/ad-hoc identity})"

@@ -27,17 +27,6 @@ final class SettingsModel {
             case .apiKey: "API key"
             }
         }
-
-        var symbol: String {
-            switch self {
-            case .general: "macwindow"
-            case .answers: "sparkles"
-            case .speech: "waveform"
-            case .shortcuts: "command"
-            case .storage: "lock"
-            case .apiKey: "key"
-            }
-        }
     }
 
     var page = Page.general

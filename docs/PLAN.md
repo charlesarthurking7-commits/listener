@@ -468,6 +468,46 @@ took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
   and replacing them with the tidied text (most dictation goes into a terminal, which
   can't dependably take text back); a faster model; stopping by itself after a silence.
 
+### 2.15 The interface: one sheet in a frame
+
+Four earlier looks (indigo with hairlines, hairline cards with monospaced figures, white
+tiles on grey, an ink sidebar with a saturated blue) had the same fault: a box around
+everything, so nothing stood out, and a colour that meant "button". This one is meant to
+read like an instrument: calm, exact, and lit only where something is happening.
+
+- **One surface.** The main window is a solid frame, which is also the sidebar, around one
+  sheet that holds everything. No cards or tiles, and no icon in a tinted square. A page is
+  one column with a margin: a part's name in the margin, its content beside it
+  (`MarginLayout`). Where the page is narrow the name goes above.
+- **Structure from type and space.** The system face throughout: it is drawn for these
+  sizes on a Mac's screen and covers every language a call can be in. Figures are set wide, so data
+  reads as a readout. A line is drawn only between rows of one list.
+- **Three colours, one meaning each.** Cyan is the user's side: what they said, what is
+  theirs to do, what they could say next. Red is recording, and nothing else. Amber is a
+  problem. Buttons are the text colour, ticks and "ready" are grey.
+- **A call has a picture.** Two rows of bars, the user above the line and the others below,
+  one shape for the app icon, the menu bar, the live meter and each saved call's page.
+- **The answer is the floating window.** One pane with no card inside it: a line that says
+  audio is being captured, a line of the six answers, then the words at 17 pt. On glass the
+  words get a ground of their own, because the glass alone goes mid-grey over a dark page.
+- **Motion says what changed.** 0.14 s for a state, a 0.28 s spring for a move, nothing for
+  decoration. The three things that keep moving (recording light, live meter, placeholder)
+  are Core Animation layers, so they cost the main thread nothing.
+
+| Token (`Theme.swift`) | Values |
+| --- | --- |
+| Surfaces | `frame`, `sheet`, `field` for anything typed in, `hover` and `selection` washes, `reading` behind words on glass |
+| Text | `text`, `secondaryText`, `tertiaryText`, each at least 4.5:1 on every surface it is used on; `onInk` on a filled button |
+| Meaning | `accent`/`accentText`, `otherSide`, `recording`, `warning`, `found` |
+| Type | 26 display, 15 heading, 17 answer, 14 prose, 13 row, 12 detail, 11 small; readouts 30 and 19, expanded |
+| Space | 52 bar, 32 page inset, 120 margin and 20 gap, 760 page width, 300 list, 204 sidebar |
+| Shape | 8 rows and fields, capsules for buttons, 18 floating window, 16 sheet (8 before macOS 26) |
+
+`Buttons.swift`, `Controls.swift` and `PageLayout.swift` hold the parts every view is made
+from. `listener snapshot <folder>` pictures every screen and state, light and dark, from
+the app's own windows with invented data; CI keeps them as the `screens` artifact, and a
+change to a view is judged on those, not on the code.
+
 ## 3. Architecture
 
 ### 3.1 Modules
