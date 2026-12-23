@@ -280,6 +280,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Start has just checked the setup, so this skips the check showWindow makes.
                 if phase == .starting {
                     panel?.show()
+                    // Dictation is off in a call. What was said so far is still typed.
+                    dictation?.stop()
                 }
             }
         } onChange: { [weak self] in
