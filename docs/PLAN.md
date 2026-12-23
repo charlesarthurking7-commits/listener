@@ -540,7 +540,7 @@ read like an instrument: calm, exact, and lit only where something is happening.
 | Text | `text`, `secondaryText`, `tertiaryText`, each at least 4.5:1 on every surface it is used on; `onInk` on a filled button |
 | Meaning | `accent`/`accentText`, `otherSide`, `recording`, `warning`, `found` |
 | Type | 26 display, 15 heading, 17 answer, 14 prose, 13 row, 12 detail, 11 small; readouts 30 and 19, expanded |
-| Space | 52 bar, 32 page inset, 120 margin and 20 gap, 760 page width, 300 list, 204 sidebar |
+| Space | 52 bar, 28 page inset, 120 margin and 20 gap, 760 page width, 300 list, 204 sidebar |
 | Shape | 8 rows and fields, capsules for buttons, 18 floating window, 16 sheet (8 before macOS 26) |
 
 `Buttons.swift`, `Controls.swift` and `PageLayout.swift` hold the parts every view is made
