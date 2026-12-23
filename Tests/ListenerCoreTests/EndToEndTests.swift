@@ -96,7 +96,7 @@ struct EndToEndTests {
         #expect(answer.usage == TokenUsage(inputTokens: 1_200, outputTokens: 40))
         #expect(answer.cost > 0)
 
-        // Latency: every stage measured, in order, and plausible.
+        // Latency: every stage measured, in order, and within the call.
         let latency = answer.latency
         let speechToHotkey = try #require(latency.endOfSpeechToHotkey)
         let finalToHotkey = try #require(latency.finalToHotkey)
@@ -104,11 +104,11 @@ struct EndToEndTests {
         let firstToken = try #require(latency.hotkeyToFirstToken)
         let done = try #require(latency.hotkeyToDone)
         let speechToFirstToken = try #require(latency.endOfSpeechToFirstToken)
-        #expect(speechToHotkey >= 0 && speechToHotkey < 10_000)
+        #expect(speechToHotkey >= 0 && speechToHotkey < elapsed * 1_000)
         // The hotkey came after the final it was waiting for, which came after the speech.
         #expect(finalToHotkey >= 0 && finalToHotkey <= speechToHotkey)
         #expect(accepted >= 0 && accepted <= firstToken)
-        #expect(firstToken >= 50 && firstToken < 10_000)
+        #expect(firstToken >= 50 && firstToken < elapsed * 1_000)
         #expect(done >= firstToken)
         #expect(abs(speechToFirstToken - (speechToHotkey + firstToken)) <= 0.2)
 

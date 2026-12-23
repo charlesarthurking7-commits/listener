@@ -65,6 +65,13 @@ var targets: [Target] = [
     ]
 #endif
 
+// CI allows no warnings. Elsewhere they stay warnings, so that a newer Xcode still builds the app.
+if Context.environment["CI"] != nil {
+    for target in targets {
+        target.swiftSettings = [.treatAllWarnings(as: .error)]
+    }
+}
+
 let package = Package(
     name: "Listener",
     platforms: [.macOS(.v15)],
