@@ -34,6 +34,9 @@ private final class Photographer {
     var failures: [String] = []
     private var pictures = 0
     private var openMenu: CGImage?
+    /// Where the windows are put, and its pixels to the point.
+    private var studio = NSRect.zero
+    private var scale: CGFloat = 1
 
     init(folder: URL) {
         self.folder = folder
@@ -52,6 +55,14 @@ private final class Photographer {
             try? FileManager.default.removeItem(at: scratch)
         }
 
+        let studioScreen = await StudioScreen.make()
+        guard let screen = studioScreen?.screen ?? NSScreen.main else {
+            throw CocoaError(.featureUnsupported)
+        }
+        studio = screen.visibleFrame
+        scale = screen.backingScaleFactor
+        print("Pictures are taken at \(Int(scale))x on \(screen.localizedName), \(studio)")
+
         let home = SampleHome(paths: ListenerPaths(home: scratch.appendingPathComponent("home")))
         try home.write()
         try await pictureMainWindow(home)
@@ -60,6 +71,7 @@ private final class Photographer {
         await pictureDictation()
         await pictureMenuBar(home.paths)
         print("Wrote \(pictures) pictures to \(folder.path)")
+        withExtendedLifetime(studioScreen) {}
     }
 
     // MARK: The main window
@@ -68,49 +80,49 @@ private final class Photographer {
         let stage = MainStage(environment(home.paths))
         let (model, calls, window) = (stage.model, stage.model.calls, stage.controller.window)
         stage.controller.show(.calls)
-        WindowCamera.sharpen(window)
+        place(window)
         await wait { calls.detail != nil }
 
-        await picture("calls-summary", window)
+        await picturePage("calls-summary", window)
         calls.tab = .transcript
-        await picture("calls-transcript", window)
+        await picturePage("calls-transcript", window)
         calls.tab = .answers
-        await picture("calls-answers", window)
+        await picturePage("calls-answers", window)
         calls.tab = .summary
 
         await open("Fenwick", in: calls)
-        await picture("calls-long-title", window)
+        await picturePage("calls-long-title", window)
         await open(where: { !$0.hasSummary && !$0.summaryDue }, in: calls)
-        await picture("calls-no-summary", window)
+        await picturePage("calls-no-summary", window)
         await open(where: \.summaryDue, in: calls)
-        await picture("calls-summary-due", window)
+        await picturePage("calls-summary-due", window)
 
         calls.query = "slippage"
         await wait { !calls.isSearching }
-        await picture("calls-search", window)
+        await picturePage("calls-search", window)
         calls.query = "zeppelin"
         await wait { !calls.isSearching }
-        await picture("calls-no-matches", window)
+        await picturePage("calls-no-matches", window)
         calls.query = ""
         await open("Kestrelmoor", in: calls)
 
         stage.imports.show(Self.imports)
         model.section = .recordings
         await wait { model.recordings.detail != nil }
-        await picture("recordings", window)
+        await picturePage("recordings", window)
 
         model.section = .callTypes
         model.callTypes.select("Client call")
         await wait { !model.callTypes.isReadingFiles }
-        await picture("call-types", window)
+        await picturePage("call-types", window)
         model.section = .dictionary
-        await picture("dictionary", window)
+        await picturePage("dictionary", window)
         model.section = .insights
-        await picture("insights", window)
+        await picturePage("insights", window)
         model.section = .settings
         for page in SettingsModel.Page.allCases {
             model.settings.page = page
-            await picture("settings-\(page.rawValue)", window)
+            await picturePage("settings-\(page.rawValue)", window)
         }
 
         await pictureOtherSizes(stage)
@@ -122,22 +134,19 @@ private final class Photographer {
     private func pictureOtherSizes(_ stage: MainStage) async {
         let (model, window) = (stage.model, stage.controller.window)
         for (name, size) in [("small", window.minSize), ("tall", NSSize(width: 1200, height: 1500))] {
-            let top = window.frame.maxY
-            window.setFrame(
-                NSRect(x: window.frame.minX, y: top - size.height, width: size.width, height: size.height),
-                display: true)
+            place(window, size)
             for section in MainWindowModel.Section.allCases {
                 model.section = section
-                await picture("\(name)-\(section.rawValue)", window)
+                await picturePage("\(name)-\(section.rawValue)", window)
             }
             model.section = .calls
             for tab in [CallsModel.Tab.transcript, .answers] {
                 model.calls.tab = tab
-                await picture("\(name)-calls-\(tab)", window)
+                await picturePage("\(name)-calls-\(tab)", window)
             }
             model.calls.tab = .summary
         }
-        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1200, height: 760)), display: true)
+        place(window)
     }
 
     private func pictureLiveCall(_ home: SampleHome, _ stage: MainStage) async throws {
@@ -149,7 +158,7 @@ private final class Photographer {
         calls.selection = calls.liveCallID
         stage.call.addAppNotice(
             .warning, "\u{2303}\u{2325}A is taken by another app. Choose another in Settings, under Shortcuts.")
-        await picture("calls-live", stage.controller.window)
+        await picturePage("calls-live", stage.controller.window)
         stage.call.show(CallViewState())
         try FileManager.default.removeItem(at: live)
     }
@@ -158,18 +167,18 @@ private final class Photographer {
     private func pictureEmptyWindow(_ paths: ListenerPaths) async {
         let ready = MainStage(environment(paths))
         ready.controller.show(.calls)
-        WindowCamera.sharpen(ready.controller.window)
+        place(ready.controller.window)
         for section in MainWindowModel.Section.allCases where section != .settings {
             ready.model.section = section
-            await picture("empty-\(section.rawValue)", ready.controller.window)
+            await picturePage("empty-\(section.rawValue)", ready.controller.window)
         }
         ready.controller.window.close()
 
         let blocked = MainStage(environment(paths, isSetUp: false))
         blocked.controller.show(.calls)
-        WindowCamera.sharpen(blocked.controller.window)
+        place(blocked.controller.window)
         blocked.model.calls.showSetup()
-        await picture("setup", blocked.controller.window)
+        await picturePage("setup", blocked.controller.window)
         blocked.controller.window.close()
     }
 
@@ -190,6 +199,13 @@ private final class Photographer {
         return queue
     }
 
+    private func place(_ window: NSWindow, _ size: NSSize = NSSize(width: 1200, height: 760)) {
+        window.setFrame(
+            NSRect(
+                x: studio.midX - size.width / 2, y: studio.maxY - size.height, width: size.width, height: size.height),
+            display: true)
+    }
+
     private func open(_ title: String, in calls: CallsModel) async {
         await open(where: { $0.title?.contains(title) == true }, in: calls)
     }
@@ -203,17 +219,18 @@ private final class Photographer {
 
     private func pictureFloatingWindow(_ paths: ListenerPaths) async {
         let backdrop = Backdrop.window(size: NSSize(width: 900, height: 940), Backdrop())
-        backdrop.center()
+        // At the foot of the screen, so there is as much room under the window as behind it.
+        backdrop.setFrameOrigin(NSPoint(x: studio.midX - 450, y: studio.minY))
         backdrop.orderFrontRegardless()
         let stage = FloatingStage(environment(paths), over: backdrop)
-        WindowCamera.sharpen(backdrop)
-        WindowCamera.sharpen(stage.panel)
 
-        func shoot(_ name: String, width: CGFloat = 400, _ state: CallViewState) async {
-            stage.pose(state, width: width)
+        func shoot(
+            _ name: String, width: CGFloat = 400, drop: CGFloat = 60, page: CGRect? = nil, _ state: CallViewState
+        ) async {
+            stage.pose(state, width: width, drop: drop)
             // The window is resized a turn after its content is laid out.
             try? await Task.sleep(for: .milliseconds(150))
-            await picture("window-\(name)", stage.panel, over: backdrop)
+            await picture("window-\(name)", stage.panel, over: backdrop, page: page)
         }
 
         var starting = CallViewState()
@@ -228,21 +245,29 @@ private final class Photographer {
         for (name, state) in Self.answers {
             await shoot(name, state)
         }
-        await shoot("quick-narrow", width: 320, Self.answers[1].state)
+        await shoot("quick-narrow", width: 320, Self.answer("quick"))
+        // Low on the screen, where a long answer has to scroll.
+        await shoot("recap-scrolls", drop: 400, Self.answer("recap"))
         await shoot("saved", Self.saved(writingSummary: false))
         await shoot("saved-writing", Self.saved(writingSummary: true))
 
         for transparency in [WindowTransparency.solid, .clear] {
             stage.call.setTransparency(transparency)
             await shoot("\(transparency)-listening", SampleCall.listening())
-            await shoot("\(transparency)-deep", Self.answers[2].state)
+            await shoot("\(transparency)-deep", Self.answer("deep"))
+            await shoot("\(transparency)-quick", Self.answer("quick"))
         }
         stage.call.setTransparency(.glass)
 
         stage.call.toggleTranscriptInCall()
         await shoot("transcript", SampleCall.listening())
-        await shoot("transcript-answer", Self.answers[1].state)
+        await shoot("transcript-answer", Self.answer("quick"))
         await shoot("transcript-waiting", SampleCall.listening(for: 4, turns: 0))
+        // Nothing shows through Solid, so an empty transcript under an answer is noticed.
+        stage.call.setTransparency(.solid)
+        await shoot("solid-transcript", SampleCall.listening())
+        await shoot(
+            "solid-transcript-answer", page: CGRect(x: 60, y: 450, width: 300, height: 200), Self.answer("quick"))
         stage.panel.orderOut(nil)
         backdrop.orderOut(nil)
     }
@@ -302,6 +327,10 @@ private final class Photographer {
         ]
     }()
 
+    private static func answer(_ name: String) -> CallViewState {
+        answers.first { $0.name == name }?.state ?? CallViewState()
+    }
+
     private static func saved(writingSummary: Bool) -> CallViewState {
         var state = SampleCall.listening()
         let now = Date()
@@ -318,11 +347,10 @@ private final class Photographer {
 
     private func pictureDictation() async {
         let backdrop = Backdrop.window(size: NSSize(width: 640, height: 200), Backdrop())
-        backdrop.center()
+        centre(backdrop)
         backdrop.orderFrontRegardless()
-        WindowCamera.sharpen(backdrop)
         let phases: [(String, DictationController.Phase)] = [
-            ("listening", .listening), ("working", .working), ("note", .note("Nothing was heard.")),
+            ("listening", .listening), ("working", .working), ("note", .note("No words were heard.")),
             ("learned", .learned("Kestrelmoor")),
         ]
         for (name, phase) in phases {
@@ -331,7 +359,6 @@ private final class Photographer {
             pill.level = .floating
             pill.setFrameOrigin(NSPoint(x: backdrop.frame.midX - 220, y: backdrop.frame.midY - 20))
             pill.orderFrontRegardless()
-            WindowCamera.sharpen(pill)
             await picture("dictation-\(name)", pill, over: backdrop)
             pill.orderOut(nil)
         }
@@ -348,9 +375,8 @@ private final class Photographer {
                 toggleWindow: {}, isWindowVisible: { true }, moveWindowToTopCentre: {}, openMainWindow: { _ in },
                 quit: {}))
         let backdrop = Backdrop.window(size: NSSize(width: 520, height: 700), Backdrop())
-        backdrop.center()
+        centre(backdrop)
         backdrop.orderFrontRegardless()
-        WindowCamera.sharpen(backdrop)
         for (name, state) in [("idle", CallViewState()), ("listening", SampleCall.listening())] {
             call.show(state)
             for (suffix, appearance) in Self.appearances {
@@ -362,9 +388,8 @@ private final class Photographer {
         backdrop.orderOut(nil)
 
         let icons = Backdrop.window(size: NSSize(width: 240, height: 48), MenuBarIcons())
-        icons.center()
+        centre(icons)
         icons.orderFrontRegardless()
-        WindowCamera.sharpen(icons)
         await picture("menu-bar-icons", icons)
         icons.orderOut(nil)
     }
@@ -381,9 +406,6 @@ private final class Photographer {
                 let open = NSApp.windows.filter {
                     $0.isVisible && $0.level.rawValue >= NSWindow.Level.popUpMenu.rawValue
                 }
-                for window in open {
-                    WindowCamera.sharpen(window)
-                }
                 self.openMenu = WindowCamera.picture(of: open + [backdrop], in: backdrop.frame)
                 menu.cancelTracking()
             }
@@ -396,24 +418,46 @@ private final class Photographer {
 
     private static let appearances: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)]
 
-    /// One picture in each appearance, once SwiftUI has settled in it.
-    private func picture(_ name: String, _ window: NSWindow, over backdrop: NSWindow? = nil) async {
+    /// One picture in each appearance, once SwiftUI has settled in it. `page` is a part of it
+    /// that must show something, in points from its top left.
+    private func picture(
+        _ name: String, _ window: NSWindow, over backdrop: NSWindow? = nil, page: CGRect? = nil
+    ) async {
         for (suffix, appearance) in Self.appearances {
             NSApp.appearance = NSAppearance(named: appearance)
             try? await Task.sleep(for: .milliseconds(350))
             let frame = backdrop.map { window.frame.insetBy(dx: -28, dy: -28).intersection($0.frame) }
-            var image = WindowCamera.picture(of: [window, backdrop].compactMap { $0 }, in: frame)
-            if backdrop == nil, let taken = image, taken.width < Int(window.frame.width * WindowCamera.scale) {
-                image = WindowCamera.drawing(of: window) ?? image
-            }
-            save(image, as: "\(name)-\(suffix)")
+            let image = WindowCamera.picture(of: [window, backdrop].compactMap { $0 }, in: frame)
+            save(image, as: "\(name)-\(suffix)", page: page)
         }
     }
 
-    private func save(_ image: CGImage?, as name: String) {
+    /// The main window, where a page that failed to draw leaves the sidebar and the bar.
+    private func picturePage(_ name: String, _ window: NSWindow) async {
+        let size = window.frame.size
+        let left = Theme.sidebarWidth + Theme.sheetRadius
+        let top = Theme.sheetInset + Theme.barHeight
+        await picture(
+            name, window,
+            page: CGRect(
+                x: left, y: top, width: size.width - left - Theme.sheetInset - Theme.sheetRadius,
+                height: size.height - top - Theme.sheetInset - Theme.sheetRadius))
+    }
+
+    private func centre(_ window: NSWindow) {
+        window.setFrameOrigin(
+            NSPoint(x: studio.midX - window.frame.width / 2, y: studio.midY - window.frame.height / 2))
+    }
+
+    private func save(_ image: CGImage?, as name: String, page: CGRect? = nil) {
         guard let image, let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
             failures.append("Could not picture \(name)")
             return
+        }
+        let whole = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let area = page.map { $0.applying(CGAffineTransform(scaleX: scale, y: scale)) } ?? whole
+        if WindowCamera.isEmpty(image, in: area) {
+            failures.append("Nothing shows on \(name)")
         }
         do {
             try png.write(to: folder.appendingPathComponent("\(name).png"))
@@ -485,7 +529,7 @@ private struct MainStage {
 @MainActor
 private final class FloatingStage {
     let call: CallModel
-    private(set) var panel: FloatingPanel!
+    let panel: FloatingPanel
     private let backdrop: NSWindow
 
     init(_ environment: AppEnvironment, over backdrop: NSWindow) {
@@ -494,20 +538,20 @@ private final class FloatingStage {
         let settings = environment.launchSettings.settings
         call.hotkeysRegistered(settings.hotkeys.hotkeys, failures: [])
         let room = PanelRoom()
-        let view = ListenerWindowView(
-            model: call, room: room, hide: {}, showMain: { _ in },
-            fitHeight: { [weak self] in self?.panel?.fitContent(height: $0) })
-        panel = FloatingPanel(rootView: view, window: settings.window, room: room)
+        panel = FloatingPanel(window: settings.window, room: room) { [call] fitHeight in
+            ListenerWindowView(model: call, room: room, hide: {}, showMain: { _ in }, fitHeight: fitHeight)
+        }
         panel.show()
     }
 
-    func pose(_ state: CallViewState, width: CGFloat) {
+    /// `drop` points under the top of the backdrop.
+    func pose(_ state: CallViewState, width: CGFloat, drop: CGFloat) {
         call.show(state)
         // Between answers Clear fades the window. It is pictured as it is under the pointer.
         call.pointerMoved(over: true)
         panel.setFrame(
             NSRect(
-                x: backdrop.frame.midX - width / 2, y: backdrop.frame.maxY - 60 - panel.frame.height, width: width,
+                x: backdrop.frame.midX - width / 2, y: backdrop.frame.maxY - drop - panel.frame.height, width: width,
                 height: panel.frame.height), display: true)
         panel.apply(transparency: call.transparency, opacity: call.windowOpacity, hiddenFromSharing: false)
     }

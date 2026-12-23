@@ -47,12 +47,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let settings = environment.launchSettings.settings
         let room = PanelRoom()
-        let rootView = ListenerWindowView(
-            model: model, room: room,
-            hide: { [weak self] in self?.hideWindow() },
-            showMain: { [weak self] in self?.showMainWindow(nil, call: $0) },
-            fitHeight: { [weak self] in self?.panel?.fitContent(height: $0) })
-        panel = FloatingPanel(rootView: rootView, window: settings.window, room: room)
+        panel = FloatingPanel(window: settings.window, room: room) { fitHeight in
+            ListenerWindowView(
+                model: model, room: room,
+                hide: { [weak self] in self?.hideWindow() },
+                showMain: { [weak self] in self?.showMainWindow(nil, call: $0) },
+                fitHeight: fitHeight)
+        }
         model.showMain = { [weak self] call in self?.showMainWindow(.calls, call: call, setup: call == nil) }
 
         let dictation = DictationController(environment: environment) { [model] in model.isCallRunning }

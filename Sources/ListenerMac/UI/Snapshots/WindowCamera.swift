@@ -1,12 +1,10 @@
 import AppKit
 
-/// Pictures of Listener's own windows at two pixels to the point, put together by the
-/// window server, so glass and blurs look as they do on screen. An app may picture its
-/// own windows without any permission.
+/// Pictures of Listener's own windows, put together by the window server, so glass, blurs
+/// and scrolling content look as they do on screen: a view that draws itself into a bitmap
+/// leaves all three out. An app may picture its own windows without any permission.
 @MainActor
 enum WindowCamera {
-    static let scale: CGFloat = 2
-
     /// `windows` from the front to the back, cropped to `frame`, or to the only window.
     static func picture(of windows: [NSWindow], in frame: NSRect? = nil) -> CGImage? {
         guard let createImage, let first = windows.first else {
@@ -20,35 +18,21 @@ enum WindowCamera {
         return createImage(flipped(frame ?? first.frame), list, options.rawValue)?.takeRetainedValue()
     }
 
-    /// Draws a window at `scale` even when its screen is not Retina, as on the machines
-    /// that build Listener.
-    static func sharpen(_ window: NSWindow) {
-        let selector = NSSelectorFromString("_setWindowResolution:displayIfChanged:")
-        guard window.backingScaleFactor < scale, let method = class_getInstanceMethod(NSWindow.self, selector) else {
-            return
+    /// Whether a part of a picture, in pixels from its top left, came out with nothing on
+    /// it: one flat colour, or see-through anywhere.
+    static func isEmpty(_ picture: CGImage, in area: CGRect) -> Bool {
+        guard let part = picture.cropping(to: area), let sRGB = CGColorSpace(name: CGColorSpace.sRGB) else {
+            return true
         }
-        typealias SetResolution = @convention(c) (NSWindow, Selector, CGFloat, ObjCBool) -> Void
-        let old = window.backingScaleFactor
-        unsafeBitCast(method_getImplementation(method), to: SetResolution.self)(window, selector, scale, true)
-        NotificationCenter.default.post(
-            name: NSWindow.didChangeBackingPropertiesNotification, object: window,
-            userInfo: [NSWindow.oldScaleFactorUserInfoKey: old])
-    }
-
-    /// The window drawn by its own views, for when the window server's picture is not
-    /// sharp. Glass is left out.
-    static func drawing(of window: NSWindow) -> CGImage? {
-        guard let view = window.contentView?.superview,
-            let bitmap = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale),
-                pixelsHigh: Int(view.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-        else {
-            return nil
+        let opaque: UInt32 = 0xFF00_0000
+        var pixels = [UInt32](repeating: 0, count: part.width * part.height)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: part.width, height: part.height, bitsPerComponent: 8,
+                bytesPerRow: part.width * 4, space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
         }
-        bitmap.size = view.bounds.size
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        return bitmap.cgImage
+        return pixels.allSatisfy { $0 == pixels[0] } || pixels.contains { $0 & opaque != opaque }
     }
 
     /// The SDK marks this function as gone in favour of ScreenCaptureKit, which needs

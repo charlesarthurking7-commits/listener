@@ -37,6 +37,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = NSColor(Theme.frame)
         let host = NSHostingView(rootView: MainWindowView(model: model))
         host.safeAreaRegions = []
+        // Otherwise SwiftUI replaces the window's smallest size with one of its own.
+        host.sizingOptions = []
         window.contentView = host
         window.delegate = self
         if !window.setFrameUsingName(Self.frameName) {
