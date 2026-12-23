@@ -451,8 +451,8 @@ app is waited for first: one runs at a time on the Mac.
 
 ## Dictation
 
-Press **fn** twice quickly, in any app, and speak. Press **fn** once more to stop: what
-you said is tidied up and typed where the cursor is. **Escape** while dictating, or while
+Press **fn** twice quickly, in any app, and speak; it is listening from the second press.
+Press **fn** once more to stop: what you said is tidied up and typed where the cursor is. **Escape** while dictating, or while
 it is being tidied, throws it away. A small capsule at the bottom of the screen shows the
 microphone level while it listens, then ripples while it works.
 
@@ -479,12 +479,13 @@ microphone level while it listens, then ripples while it works.
 - **It starts before you stop.** Claude takes a second or two to tidy a dictation, so
   Listener doesn't wait for the stop to ask. Each time you pause it works out what you
   have said so far and sends that to be tidied, and drops it if you carry on. When you
-  stop, the whole recording is recognised, and if it is the same words for the same
-  place, the text tidied at your last pause is typed as soon as it is ready. Pressing
+  stop with nothing but quiet since, the text tidied at your last pause is typed as soon
+  as it is ready. Pressing
   fn half a second after your last word, the text arrives about 1.1 s later, against
   1.4 s with this off; 0.8 s after, about 1.0 s against 1.6 s; a second and a half
-  after, about a quarter of a second against 1.6 s. If you said more, or the cursor
-  moved, the words are tidied from scratch, so what is typed is never based on less
+  after, about a quarter of a second against 1.6 s. (Measured with Sonnet 5.5; Sonnet 5.6
+  tidies in about two thirds of the time.) If you said more, or the cursor moved, the
+  words are tidied from scratch, so what is typed is never based on less
   than everything you said. The pause before the press is time already being used, so
   there is no need to rush it. A dictation thrown away with Escape may already have had
   its words up to the last pause sent to Claude. `dictation.tidyAhead` turns this off;
@@ -532,9 +533,23 @@ listener dictate --file note.wav --app "Microsoft Outlook"
 listener dictate --text "um so I'll send it on friday no thursday" --app Slack
 ```
 
-With a file it dictates at the speed the file was spoken, stops where the file ends, and
-says how long after that the text would have been typed and whether it had been tidied
-ahead, so the quiet at the end of the file stands for how long you take to press fn.
+With a file it dictates at the speed the file was spoken and stops where the file ends, so
+the quiet at the end of the file stands for how long you take to press fn. It says how
+long after the stop the words were settled and the text was ready to type, whether it had
+been tidied ahead, and how soon the microphone opened. The app logs the same line, never
+the words, for every dictation:
+
+```sh
+log show --last 7d --predicate 'subsystem == "local.listener" && category == "dictation"' | grep Dictated
+```
+
+To compare two versions, Macs or settings, dictate the same lines with each. This takes
+about four minutes and a few cents, and ends with the median times for each length of quiet
+before the stop and how many words came out wrong:
+
+```sh
+listener dictate --benchmark Fixtures
+```
 
 ## Live in the terminal
 

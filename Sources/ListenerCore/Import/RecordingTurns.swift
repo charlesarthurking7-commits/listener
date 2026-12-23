@@ -65,6 +65,14 @@ public enum RecordingTurns {
         return turns
     }
 
+    /// The words as one text if any were heard twice where two stretches join, for a
+    /// caller that has the recognizer's own text and is better off with that otherwise.
+    public static func textWithoutSeamCopies(of tokens: [TimedToken]) -> String? {
+        let words = words(from: tokens)
+        let kept = withoutSeamCopies(words)
+        return kept.count < words.count ? kept.map(\.text).joined(separator: " ") : nil
+    }
+
     private struct Word {
         var text: String
         var start: Double

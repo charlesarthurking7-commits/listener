@@ -242,6 +242,8 @@ final class PushSource: AudioCaptureSource, Sendable {
         state.withLock { $0.onChunk = nil }
     }
 
+    var isStarted: Bool { state.withLock { $0.onChunk != nil } }
+
     /// When the sample at `seconds` was captured, once playing has begun.
     func capturedAt(_ seconds: Double) -> ContinuousClock.Instant? {
         state.withLock { $0.origin }.map { $0 + .seconds(seconds) }

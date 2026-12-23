@@ -135,6 +135,12 @@ struct DictationTidierTests {
                 < DictationTidier.timeLimit(for: String(repeating: "word ", count: 300)))
     }
 
+    @Test func aRequestThatHangsIsWorthSendingAgain() {
+        let request = DictationTidier.request(
+            heard: "ok", target: DictationTarget(), settings: DictationSettings(), aboutMe: "")
+        #expect(request.isUrgent)
+    }
+
     @Test func theInstructionsAreReadFromTheCache() {
         let request = DictationTidier.request(
             heard: "ok", target: DictationTarget(), settings: DictationSettings(), aboutMe: "")
@@ -227,6 +233,35 @@ struct TidyAheadTests {
         #expect(model.requests.contains { $0.userText.contains("App: Notes") })
     }
 
+    @Test func aTerminalRedrawingItselfIsTheSamePlace() async {
+        let model = ScriptedLanguageModel(answer: "Run the tests.")
+        let ahead = ahead(model)
+        func terminal(title: String, spinner: String) -> DictationTarget {
+            let prompt = "\(spinner) Working on it (12 s)\n" + String(repeating: "-", count: 60) + "\n> "
+            return DictationTarget(
+                appName: "Terminal", windowTitle: title, textBeforeCursor: prompt, textAfterCursor: "\n")
+        }
+        await ahead.paused(heard: "run the tests", target: terminal(title: "✳ Build", spinner: "*"))
+        let typed = await ahead.tidied("run the tests", for: terminal(title: "✶ Build (2)", spinner: "+"))
+        #expect(typed.result.text == "Run the tests.")
+        #expect(model.requests.count == 1)
+    }
+
+    @Test func textBesideTheCursorTellsOnePlaceFromAnother() {
+        func place(
+            _ before: String?, _ after: String? = nil, app: String = "Slack", window: String = "general"
+        ) -> DictationTarget {
+            DictationTarget(appName: app, windowTitle: window, textBeforeCursor: before, textAfterCursor: after)
+        }
+        #expect(place("Hi Isla, ").isSamePlace(as: place("Hi Isla, ")))
+        #expect(!place("Hi Isla, ").isSamePlace(as: place("Hi Tom, ")))
+        #expect(!place("Hi Isla, ").isSamePlace(as: place("Hi Isla, ", app: "Mail")))
+        #expect(!place("Hi Isla, ", "see you").isSamePlace(as: place("Hi Isla, ", "thanks")))
+        // An empty message box looks the same in every channel but for the window's title.
+        #expect(place("").isSamePlace(as: place(nil, window: "general (3)")))
+        #expect(!place("").isSamePlace(as: place("", window: "random")))
+    }
+
     @Test func carryingOnAbandonsWhatWasHeardAtThePause() async {
         let model = slowModel()
         let ahead = ahead(model)
@@ -265,7 +300,8 @@ struct TidyAheadTests {
         }
         let ahead = ahead(model)
         await ahead.paused(heard: "hello there", target: outlook)
-        let tidied = await ahead.tidied("hello there", for: outlook)
+        // Heard a minute from now, so that a busy machine can't use up the time there is.
+        let tidied = await ahead.tidied("hello there", for: outlook, heardAt: ContinuousClock.now + .seconds(60))
         #expect(tidied.outcome == .failed)
         #expect(tidied.result.text == "Hello there.")
         #expect(tidied.result.problem == nil)
@@ -358,9 +394,103 @@ struct DictationRecorderTests {
         source.play(until: 1.1)
         #expect(await eventually { pauses.all == ["1.1 s"] })
         source.play(until: 1.6)
-        #expect(await recorder.finish() == DictationRecorder.Heard(text: "1.6 s"))
+        _ = await recorder.finish()
         // The same pause is not reported again while nothing more is said.
         #expect(pauses.all == ["1.1 s"])
+    }
+
+    /// A recorder that has heard a second of speech and reported the pause after it,
+    /// with `then` still to come.
+    private func recorderAtPause(
+        speech: EarlySpeech = EarlySpeech(), then rest: [Int16]
+    ) async throws -> (DictationRecorder, PushSource) {
+        let source = PushSource(speaker: .me, samples: audio((true, 1)) + sound(10, seconds: 0.1) + rest)
+        let recorder = DictationRecorder(source: source, speech: speech)
+        let pauses = Collected<String>()
+        _ = try await recorder.start(onLevel: { _ in }, onPause: { pauses.add($0) })
+        source.play(until: 1.1)
+        #expect(await eventually { pauses.all == ["1.1 s"] })
+        return (recorder, source)
+    }
+
+    private func sound(_ amplitude: Int16, seconds: Double) -> [Int16] {
+        [Int16](repeating: amplitude, count: Int(seconds * Double(AudioChunk.sampleRate)))
+    }
+
+    @Test func aStopWithOnlyQuietSinceThePauseUsesItsWords() async throws {
+        let (recorder, source) = try await recorderAtPause(then: sound(10, seconds: 1))
+        source.play(until: 1.6)
+        #expect(await recorder.finish() == DictationRecorder.Heard(text: "1.1 s"))
+        #expect(abs(try #require(await recorder.secondsAfterLastWord) - 0.6) < 0.001)
+    }
+
+    @Test func theClickOfTheStopKeyIsNotAWord() async throws {
+        let click = sound(10, seconds: 0.3) + sound(2000, seconds: 0.04) + sound(10, seconds: 1)
+        let (recorder, source) = try await recorderAtPause(then: click)
+        source.play(until: 1.6)
+        #expect(await recorder.finish().text == "1.1 s")
+    }
+
+    @Test func aWordTooSoftToCountAsSpeechIsStillHeardAtTheStop() async throws {
+        // -55 dBFS: under the speech threshold and what it calls audible, in a room at -70.
+        let soft = sound(10, seconds: 0.3) + sound(58, seconds: 0.2) + sound(10, seconds: 1)
+        let (recorder, source) = try await recorderAtPause(then: soft)
+        source.play(until: 1.8)
+        #expect(await recorder.finish().text == "1.8 s")
+    }
+
+    @Test func aStopWhileThePauseIsBeingTranscribedWaitsForThat() async throws {
+        let source = PushSource(speaker: .me, samples: audio((true, 1), (false, 1)))
+        let speech = EarlySpeech(answersWhenTold: true)
+        let recorder = DictationRecorder(source: source, speech: speech)
+        _ = try await recorder.start(onLevel: { _ in }, onPause: { _ in })
+        source.play(until: 1.1)
+        #expect(await eventually { speech.asked.all == ["1.1 s"] })
+        source.play(until: 1.2)
+        async let heard = recorder.finish()
+        speech.answer()
+        #expect(await heard.text == "1.1 s")
+    }
+
+    @Test func aRecognizerThatFailsAtTheStopKeepsThePausesWords() async throws {
+        let (recorder, source) = try await recorderAtPause(
+            speech: EarlySpeech(failsAtTheEnd: true), then: audio((true, 0.5)))
+        source.play(until: 1.6)
+        let heard = await recorder.finish()
+        #expect(heard.text == "1.1 s")
+        #expect(heard.problem != nil)
+    }
+
+    @Test func nothingSaidAfterTheStopIsHeardWhileTheRecognizerOpens() async throws {
+        let source = PushSource(speaker: .me, samples: sound(100, seconds: 1))
+        let recorder = DictationRecorder(source: source, speech: CountingSpeech(openDelay: .milliseconds(100)))
+        async let starting = recorder.start { _ in }
+        #expect(await eventually { source.isStarted })
+        source.play(until: 0.2)
+        await recorder.stopListening()
+        source.play(until: 0.5)
+        _ = try await starting
+        #expect(await recorder.finish().text == "chunk1 chunk2")
+    }
+
+    @Test func aMicrophoneStillOpeningAtTheStopIsClosedOnceItHasOpened() async throws {
+        let source = FakeSource(.me, startDelay: .milliseconds(50))
+        let recorder = DictationRecorder(source: source, speech: CountingSpeech())
+        async let starting = recorder.start { _ in }
+        #expect(await eventually { source.starts == 1 })
+        await recorder.stopListening()
+        _ = try await starting
+        #expect(source.stops == 2)
+    }
+
+    @Test func theMicrophonesFirstSoundIsTimedPastTheSilenceBeforeIt() async throws {
+        let source = PushSource(speaker: .me, samples: audio((false, 0.2)) + sound(10, seconds: 0.5))
+        let recorder = DictationRecorder(source: source, speech: CountingSpeech())
+        _ = try await recorder.start { _ in }
+        source.play(until: 0.5)
+        _ = await recorder.finish()
+        #expect(await recorder.firstSoundAt == source.capturedAt(0.2))
+        #expect(await recorder.secondsAfterLastWord == nil)
     }
 
     @Test func wordsSaidWhileThePauseIsBeingTranscribedAreNotLeftOut() async throws {
@@ -478,6 +608,7 @@ private final class StartingSource: AudioCaptureSource, Sendable {
 private final class EarlySpeech: SpeechToTextProvider, Sendable {
     let displayName = "early"
     let answersWhenTold: Bool
+    let failsAtTheEnd: Bool
     /// What had been heard each time the stream was asked, and each time it answered.
     let asked = Collected<String>()
     let answered = Collected<String>()
@@ -486,8 +617,9 @@ private final class EarlySpeech: SpeechToTextProvider, Sendable {
     fileprivate let tellings: AsyncStream<Void>
     private let teller: AsyncStream<Void>.Continuation
 
-    init(answersWhenTold: Bool = false) {
+    init(answersWhenTold: Bool = false, failsAtTheEnd: Bool = false) {
         self.answersWhenTold = answersWhenTold
+        self.failsAtTheEnd = failsAtTheEnd
         (tellings, teller) = AsyncStream<Void>.makeStream()
     }
 
@@ -533,6 +665,10 @@ private final class EarlyStream: EarlySpeechStream, Sendable {
     }
 
     func finish() async {
+        if speech.failsAtTheEnd {
+            output.finish(throwing: CountingSpeech.Failure())
+            return
+        }
         output.yield(SpeechEvent(kind: .final, text: heard))
         output.finish()
     }
@@ -582,5 +718,23 @@ private final class CountingStream: SpeechStream, Sendable {
 
     func finish() async {
         output.finish()
+    }
+}
+
+struct DictationTimingsTests {
+    @Test func readsAsOneLineOfTheLog() {
+        let timings = DictationTimings(
+            microphone: .milliseconds(180), secondsAfterLastWord: 0.45, settled: .milliseconds(90),
+            typed: .milliseconds(640), outcome: .used(lead: .milliseconds(310)))
+        #expect(
+            timings.description
+                == "settled 90 ms, typed 640 ms after stop, tidied 310 ms ahead, stopped 450 ms after the last word, microphone open in 180 ms"
+        )
+    }
+
+    @Test func leavesOutWhatNeverHappened() {
+        let timings = DictationTimings(
+            microphone: nil, secondsAfterLastWord: nil, settled: .zero, typed: .zero, outcome: .notStarted)
+        #expect(timings.description == "settled 0 ms, typed 0 ms after stop, not tidied ahead")
     }
 }

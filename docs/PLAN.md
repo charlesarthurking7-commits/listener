@@ -407,13 +407,17 @@ is to ask sooner: people finish speaking some while before they press fn.
 - **At each pause**, 100 ms of quiet after speech, Parakeet transcribes the audio so far
   on a recognizer of its own. If no sound came while it did, those words go to Claude
   (`TidyAhead`). Speech starting again cancels the request.
-- **At the stop** the whole recording is transcribed, and that transcript decides. If it
-  has the words the pause had, capitals and sentence punctuation aside, and the cursor
-  is where it was, the pause's text is typed when it arrives. Otherwise the words are
-  tidied afresh, in what is left of the time a tidy is allowed.
+- **At the stop**, if there has been nothing but quiet since the pause, its words are all
+  there is to hear, and they stand. Quiet is judged more strictly than speech is: any
+  sound 12 dB above the room counts, so a word too soft to start a turn is not lost, and
+  only 60 ms of it is let by, for the click of fn itself. A transcription still running is
+  waited for rather than started again.
+- **Otherwise** the whole recording is transcribed, and that transcript decides. If it has
+  the words the pause had, capitals and sentence punctuation aside, and the cursor is
+  where it was, the pause's text is typed when it arrives. If not, the words are tidied
+  afresh, in what is left of the time a tidy is allowed.
 
-So what is typed is always a tidy of the words the whole recording gave, and the pause's
-transcript only has to predict them. It does: 40 fixture clips cut 0.12 and 0.25 s after
+The pause's transcript is as good as the stop's: 40 fixture clips cut 0.12 and 0.25 s after
 the last word, each against the same clip with 0.45 to 1.4 s of quiet or a key click at
 the end, had the same words in 296 of 320 pairs, and the same text, character for
 character, in 251. Neither version is the better one. Against the scripts, with
@@ -422,8 +426,7 @@ punctuation counted, the short tails made 9.5 to 9.7% errors and the long ones 9
 text had 174 errors to the stop's 188. Tidied three times each, the 20 distinct pairs
 came out with 68.7 errors from the pause's transcript and 68.3 from the stop's in 808
 words and marks, and one transcript tidied three times gave the same text all three
-times in 13 cases of 27, so the difference is well inside Claude's own. A miss costs the
-head start and nothing else.
+times in 13 cases of 27, so the difference is well inside Claude's own.
 
 Measured with Sonnet 5.5 through `listener dictate --file` at the speed the clips were
 spoken, on five clips of 3 to 7 s and four of 17 to 31 s, each stopped 0.25 to 1.4 s
@@ -457,6 +460,21 @@ took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
 - **Abandoned requests are counted.** A request is paid for once the model has read the
   prompt, which `ModelEvent.started` reports with the tokens read, so the cost of a
   dictation that is typed includes the tries that came to nothing.
+- **The cursor is where it was** if the 60 characters either side of it are the same. The
+  whole 500 had to be, with the window's title, until 23 December: a terminal redraws a
+  spinner, a clock or its title many times a second, and each threw the early text away.
+  With no text beside the cursor, the title's words still have to match.
+- **Nothing said is lost.** If the recognizer fails at the stop, or comes back with
+  nothing, the last pause's words are typed. The microphone closes at the stop even while
+  the recognizer is still opening, so what is said after the press isn't typed. Where a
+  long dictation's stretches join, a word heard twice is kept once, as in imports.
+- **fn acts sooner.** The second press starts dictation as it goes down, not as it comes
+  up, and is taken back if another key joins it. A press held too long to be a tap also
+  stops dictation, where it used to be ignored.
+- **The times are logged.** Each dictation logs its settling and typing times, the quiet
+  before the stop and how soon the microphone gave its first sound.
+  `listener dictate --benchmark Fixtures` dictates every fixture line the same way each
+  time, stopped after 0.25 to 1.4 s of quiet, and reports the medians and word errors.
 - **A slow front app is asked once.** The cursor's surroundings are read at each pause,
   2 to 6 ms on the main thread. An app that takes over 50 ms is not asked again until
   the stop.
@@ -466,7 +484,12 @@ took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
   took 1.43 to 1.74 s); transcribing only the audio since the last pause and joining
   the pieces (the same words as the whole in 3 clips of 9); typing the words as heard
   and replacing them with the tidied text (most dictation goes into a terminal, which
-  can't dependably take text back); a faster model; stopping by itself after a silence.
+  can't dependably take text back); a faster model; stopping by itself after a silence;
+  waiting at the stop for the microphone's last 100 ms (Parakeet v3 on a Linux CPU heard
+  the last word of 35 fixture clips the same in 29 to 32 when they were cut off up to
+  100 ms before its end, and in 32 with 1.4 s of quiet after it); typing a short clean sentence without
+  asking Claude (rules strict enough to be safe let through 4 of those 35, and one of the
+  4 read "happen again to morrow").
 
 ## 3. Architecture
 
