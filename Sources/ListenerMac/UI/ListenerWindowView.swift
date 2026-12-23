@@ -108,7 +108,7 @@ private struct CompactWindow: View {
                             .id(id)
                             .padding(.horizontal, Self.inset)
                     }
-                    WindowNotes(model: model, isUnderAnswer: shownAnswer != nil)
+                    WindowNotes(model: model, place: shownAnswer == nil ? .underBar : .underAnswer)
                         .onGeometryChange(for: CGFloat.self) {
                             $0.size.height
                         } action: {
@@ -171,7 +171,7 @@ private struct TranscriptWindow: View {
                             reduceMotion ? .identity : .asymmetric(insertion: .offset(y: -8), removal: .opacity))
                     Hairline()
                 }
-                WindowNotes(model: model, isUnderAnswer: false)
+                WindowNotes(model: model, place: .overTranscript)
                 conversation
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.horizontal, 18)
