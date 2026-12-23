@@ -134,6 +134,14 @@ struct WebPageTextTests {
         #expect(page.jobPostingData.isEmpty)
     }
 
+    @Test func keepsTheCellsOfATableApart() {
+        let page = WebPageText(
+            html: """
+                <table><tr><th>Salary</th><td>£50,000</td></tr><tr><th>Place</th><td>Leeds</td></tr></table>
+                """)
+        #expect(page.text == "Salary £50,000\n\nPlace Leeds")
+    }
+
     @Test func keepsJobPostingStructuredData() {
         let page = WebPageText(
             html: """
