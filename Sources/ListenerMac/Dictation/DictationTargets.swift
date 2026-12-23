@@ -21,14 +21,29 @@ enum DictationTargets {
     /// the names in an email being answered.
     static let contextCharacters = 500
 
+    /// Asks the app in front to have its text ready to read, which it does in its own time.
+    static func prepare() {
+        // For every element: a timeout set on an app doesn't cover the fields inside it.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), timeout)
+        guard let app = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            return
+        }
+        Task.detached {
+            requestAccessibilityTree(of: AXUIElementCreateApplication(app))
+        }
+    }
+
+    /// Chromium and Electron apps only build their accessibility tree when asked.
+    private nonisolated static func requestAccessibilityTree(of app: AXUIElement) {
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, NSNumber(value: true))
+    }
+
     static func current() -> DictationDestination {
         guard let app = NSWorkspace.shared.frontmostApplication else {
             return DictationDestination()
         }
         let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, timeout)
-        // Chromium and Electron apps only build their accessibility tree when asked.
-        AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        requestAccessibilityTree(of: element)
         var target = DictationTarget(
             appName: app.localizedName, bundleID: app.bundleIdentifier,
             windowTitle: element.child(kAXFocusedWindowAttribute)?.string(kAXTitleAttribute))
