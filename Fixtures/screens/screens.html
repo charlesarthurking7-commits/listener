@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<title>Screens for listener screens</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 "Liberation Sans", Helvetica, Arial, sans-serif; color: #1f2328; }
+  .screen { display: none; width: 1728px; height: 1116px; background: #5b6f82; overflow: hidden; }
+  .screen:target { display: block; }
+  .menu { height: 26px; padding: 3px 14px; background: #e8ecef; font-size: 13px; line-height: 20px; }
+  .menu span { float: right; }
+  .window { margin: 14px 40px; height: 1040px; background: #fff; border-radius: 10px; overflow: hidden; }
+  .bar { height: 40px; padding: 9px 16px; background: #dfe3e6; font-size: 13px; color: #444; }
+  .pad { display: flex; height: 1000px; }
+  .task { width: 640px; padding: 20px 28px; border-right: 1px solid #ccc; }
+  .page { width: 860px; margin: 0 auto; padding: 24px 0; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 20px 0 6px; }
+  pre { margin: 0; font: 13px/20px "JetBrains Mono", Menlo, monospace; font-variant-ligatures: none; }
+  code { font: 13px "JetBrains Mono", Menlo, monospace; font-variant-ligatures: none; background: #eff1f3; padding: 1px 4px; }
+  .example { background: #f3f5f7; padding: 10px 14px; }
+  .editor { flex: 1; background: #1e1e1e; color: #d4d4d4; padding: 16px 0; counter-reset: line; }
+  .editor div { white-space: pre; min-height: 20px; }
+  .editor div::before { counter-increment: line; content: counter(line); display: inline-block; width: 44px;
+    margin-right: 18px; text-align: right; color: #858585; }
+  .cut { height: 363px; }
+  table { border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  td, th { border: 1px solid #d9dcdf; height: 23px; padding: 0 7px; white-space: nowrap; text-align: left; }
+  th { background: #f3f5f7; font-weight: 400; color: #666; text-align: center; }
+  td.n { text-align: right; }
+</style>
+
+<section class="screen" id="code">
+  <div class="menu">Browser &nbsp; File &nbsp; Edit &nbsp; View <span>Tue 3 Nov 10:42</span></div>
+  <div class="window">
+    <div class="bar">Shared pad: Trading halts</div>
+    <div class="pad">
+      <div class="task">
+        <h1>Trading halts</h1>
+        <p>An exchange publishes its trading halts as tuples of <code>(symbol, start, end)</code>, with times in
+          whole seconds, in no particular order.</p>
+        <p>Write <code>merge_halts(halts, max_gap_s)</code>. It joins halts of the same symbol into one spell when
+          the next starts <b>max_gap_s seconds or less</b> after the one before has ended. Halts that overlap are
+          joined too.</p>
+        <p>Return a list of <code>(symbol, halted_s, spells)</code>, where:</p>
+        <ul>
+          <li><code>halted_s</code> is how many seconds the symbol was halted. A second covered by two halts counts
+            once, and a gap that was joined over does not count.</li>
+          <li><code>spells</code> is how many spells are left after joining.</li>
+        </ul>
+        <p>Leave out any halt that does not end after it starts. Put the symbol halted for longest first; where two
+          are equal, go by symbol.</p>
+        <h2>Example</h2>
+        <pre class="example">merge_halts([
+    ("BRNT", 100, 160), ("KELO", 50, 80),
+    ("BRNT", 165, 200), ("KELO", 84, 90),
+    ("BRNT", 150, 170), ("KELO", 400, 430),
+], 5)
+
+[("BRNT", 100, 1), ("KELO", 66, 2)]</pre>
+      </div>
+      <pre class="editor"><div># Python 3, standard library only</div><div></div><div>def merge_halts(halts, max_gap_s):</div><div>    pass</div></pre>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="code-with-bug">
+  <div class="menu">Browser &nbsp; File &nbsp; Edit &nbsp; View <span>Tue 3 Nov 10:58</span></div>
+  <div class="window">
+    <div class="bar">Shared pad: Trading halts</div>
+    <div class="pad">
+      <div class="task">
+        <h1>Trading halts</h1>
+        <p>An exchange publishes its trading halts as tuples of <code>(symbol, start, end)</code>, with times in
+          whole seconds, in no particular order.</p>
+        <p>Write <code>merge_halts(halts, max_gap_s)</code>. It joins halts of the same symbol into one spell when
+          the next starts <b>max_gap_s seconds or less</b> after the one before has ended. Halts that overlap are
+          joined too.</p>
+        <p>Return a list of <code>(symbol, halted_s, spells)</code>, where:</p>
+        <ul>
+          <li><code>halted_s</code> is how many seconds the symbol was halted. A second covered by two halts counts
+            once, and a gap that was joined over does not count.</li>
+          <li><code>spells</code> is how many spells are left after joining.</li>
+        </ul>
+        <p>Leave out any halt that does not end after it starts. Put the symbol halted for longest first; where two
+          are equal, go by symbol.</p>
+      </div>
+      <pre class="editor"><div># Python 3, standard library only</div><div>from collections import defaultdict</div><div></div><div></div><div>def merge_halts(halts, max_gap_s):</div><div>    by_symbol = defaultdict(list)</div><div>    for symbol, start, end in halts:</div><div>        if end &gt; start:</div><div>            by_symbol[symbol].append((start, end))</div><div></div><div>    result = []</div><div>    for symbol, spans in by_symbol.items():</div><div>        spans.sort()</div><div>        halted_s = 0</div><div>        spells = 0</div><div>        last_end = None</div><div>        for start, end in spans:</div><div>            if last_end is None or start - last_end &gt;= max_gap_s:</div><div>                spells += 1</div><div>            covered_from = start if last_end is None else max(start, last_end)</div><div>            halted_s += max(0, end - covered_from)</div><div>            last_end = end if last_end is None else max(last_end, end)</div><div>        result.append((symbol, halted_s, spells))</div><div></div><div>    result.sort(key=lambda row: (-row[1], row[0]))</div><div>    return result</div></pre>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="spreadsheet">
+  <div class="menu">Sheets &nbsp; File &nbsp; Edit &nbsp; Insert &nbsp; Format <span>Tue 3 Nov 14:05</span></div>
+  <div class="window">
+    <div class="bar">Order blotter exercise &nbsp;&nbsp;|&nbsp;&nbsp; J6 &nbsp; <i>fx</i></div>
+    <table>
+      <colgroup><col width="44"><col width="100"><col width="110"><col width="90"><col width="110"><col width="90"><col width="90"><col width="120"><col width="60"><col width="560"><col width="140"></colgroup>
+      <tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th><th>G</th><th>H</th><th>I</th><th>J</th></tr>
+      <tr><th>1</th><td>Order</td><td>Desk</td><td>Region</td><td>Status</td><td class="n">Qty</td><td class="n">Price</td><td class="n">Slippage bps</td><td></td><td><b>Exercise</b></td><td></td></tr>
+      <tr><th>2</th><td>KX-4801</td><td>Harrow</td><td>EMEA</td><td>Filled</td><td class="n">1,200</td><td class="n">101.42</td><td class="n">1.8</td><td></td><td>1. In J6, the total Qty filled for EMEA.</td><td></td></tr>
+      <tr><th>3</th><td>KX-4804</td><td>Tallis</td><td>AMER</td><td>Filled</td><td class="n">3,450</td><td class="n">99.87</td><td class="n">6.3</td><td></td><td>2. In J7, the average slippage of those same orders, weighted by Qty.</td><td></td></tr>
+      <tr><th>4</th><td>KX-4807</td><td>Harrow</td><td>EMEA</td><td>Cancelled</td><td class="n">5,000</td><td class="n">101.60</td><td class="n">0.0</td><td></td><td>Part filled and cancelled orders do not count.</td><td></td></tr>
+      <tr><th>5</th><td>KX-4809</td><td>Orme</td><td>APAC</td><td>Filled</td><td class="n">800</td><td class="n">102.15</td><td class="n">11.4</td><td></td><td></td><td></td></tr>
+      <tr><th>6</th><td>KX-4811</td><td>Seaton</td><td>EMEA</td><td>Filled</td><td class="n">2,750</td><td class="n">100.08</td><td class="n">4.1</td><td></td><td>EMEA filled qty</td><td style="outline: 2px solid #1a73e8"></td></tr>
+      <tr><th>7</th><td>KX-4812</td><td>Tallis</td><td>AMER</td><td>Part filled</td><td class="n">1,900</td><td class="n">99.91</td><td class="n">7.2</td><td></td><td>EMEA slippage, weighted</td><td></td></tr>
+      <tr><th>8</th><td>KX-4815</td><td>Seaton</td><td>EMEA</td><td>Part filled</td><td class="n">4,100</td><td class="n">100.21</td><td class="n">9.6</td><td></td><td></td><td></td></tr>
+      <tr><th>9</th><td>KX-4817</td><td>Orme</td><td>APAC</td><td>Filled</td><td class="n">2,300</td><td class="n">102.33</td><td class="n">14.6</td><td></td><td></td><td></td></tr>
+      <tr><th>10</th><td>KX-4818</td><td>Harrow</td><td>EMEA</td><td>Filled</td><td class="n">950</td><td class="n">101.55</td><td class="n">2.7</td><td></td><td></td><td></td></tr>
+      <tr><th>11</th><td>KX-4820</td><td>Tallis</td><td>AMER</td><td>Filled</td><td class="n">1,650</td><td class="n">99.76</td><td class="n">5.9</td><td></td><td></td><td></td></tr>
+      <tr><th>12</th><td>KX-4823</td><td>Orme</td><td>APAC</td><td>Cancelled</td><td class="n">700</td><td class="n">102.40</td><td class="n">0.0</td><td></td><td></td><td></td></tr>
+      <tr><th>13</th><td>KX-4826</td><td>Seaton</td><td>EMEA</td><td>Filled</td><td class="n">3,300</td><td class="n">100.17</td><td class="n">3.4</td><td></td><td></td><td></td></tr>
+      <tr><th>14</th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><th>15</th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="screen" id="readme">
+  <div class="menu">Browser &nbsp; File &nbsp; Edit &nbsp; View <span>Wed 4 Nov 09:12</span></div>
+  <div class="window">
+    <div class="bar">feed-dropouts / README.md</div>
+    <div class="page">
+      <h1>Feed drop-outs</h1>
+      <p>Our price feed sometimes goes quiet for a symbol. The monitor writes a row each time a symbol's feed changes
+        state, and we want to know which symbols drop out most and for how long.</p>
+      <h2>Input</h2>
+      <p>Each row is <code>(time, symbol, state)</code>. <code>time</code> is <code>HH:MM:SS</code>, and rows are in
+        time order. <code>state</code> is <code>DN</code> when the feed goes quiet and <code>UP</code> when it is
+        back.</p>
+      <h2>Rules</h2>
+      <ul>
+        <li>A drop-out runs from a <code>DN</code> row to the next <code>UP</code> row of the same symbol.</li>
+        <li>A second <code>DN</code> before the <code>UP</code> is a repeat of the first: the drop-out still starts at
+          the first.</li>
+        <li>A drop-out of less than 90 seconds is noise and is left out.</li>
+        <li>Rows with the state <code>TST</code> are the monitor testing itself. Skip them.</li>
+        <li>A symbol still down after the last row counts as down until the close at 16:30:00.</li>
+      </ul>
+      <p>The function to write, and some rows to try it on, are in <code>dropouts.py</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="readme-cut-off">
+  <div class="menu">Browser &nbsp; File &nbsp; Edit &nbsp; View <span>Wed 4 Nov 09:12</span></div>
+  <div class="window cut">
+    <div class="bar">feed-dropouts / README.md</div>
+    <div class="page">
+      <h1>Feed drop-outs</h1>
+      <p>Our price feed sometimes goes quiet for a symbol. The monitor writes a row each time a symbol's feed changes
+        state, and we want to know which symbols drop out most and for how long.</p>
+      <h2>Input</h2>
+      <p>Each row is <code>(time, symbol, state)</code>. <code>time</code> is <code>HH:MM:SS</code>, and rows are in
+        time order. <code>state</code> is <code>DN</code> when the feed goes quiet and <code>UP</code> when it is
+        back.</p>
+      <h2>Rules</h2>
+      <ul>
+        <li>A drop-out runs from a <code>DN</code> row to the next <code>UP</code> row of the same symbol.</li>
+        <li>A second <code>DN</code> before the <code>UP</code> is a repeat of the first: the drop-out still starts at
+          the first.</li>
+        <li>A drop-out of less than 90 seconds is noise and is left out.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="dropouts">
+  <div class="menu">Editor &nbsp; File &nbsp; Edit &nbsp; Selection &nbsp; Run <span>Wed 4 Nov 09:14</span></div>
+  <div class="window">
+    <div class="bar">dropouts.py</div>
+    <div class="pad">
+      <pre class="editor"><div>def dropouts(rows):</div><div>    """Return {symbol: (count, longest_s)} for the drop-outs in rows.</div><div></div><div>    longest_s is the longest one in seconds. A symbol with no drop-outs is left out.</div><div>    """</div><div>    raise NotImplementedError</div><div></div><div></div><div>ROWS = [</div><div>    ("09:00:05", "VELA", "DN"),</div><div>    ("09:00:40", "VELA", "UP"),</div><div>    ("09:14:10", "CORV", "DN"),</div><div>    ("09:14:55", "CORV", "TST"),</div><div>    ("09:16:20", "CORV", "DN"),</div><div>    ("09:19:10", "CORV", "UP"),</div><div>    ("11:02:00", "VELA", "DN"),</div><div>    ("11:03:30", "VELA", "UP"),</div><div>    ("15:48:12", "LYNX", "UP"),</div><div>    ("16:21:00", "CORV", "DN"),</div><div>]</div><div></div><div>if __name__ == "__main__":</div><div>    print(dropouts(ROWS))</div></pre>
+    </div>
+  </div>
+</section>
+</html>
