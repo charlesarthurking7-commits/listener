@@ -246,7 +246,7 @@ final class DictationController {
             log(words: words, pressesEnter: pressesEnter, timings: timings, cost: cost(of: result))
             guard !result.text.isEmpty else {
                 if pressesEnter {
-                    TextInserter.pressReturn()
+                    TextInserter.pressReturn(in: destination.app)
                     finish(generation)
                 } else {
                     show(heard.problem == nil ? "No words were heard." : "Speech recognition failed.")
@@ -256,7 +256,7 @@ final class DictationController {
             let paste = TextInserter.Paste(
                 result.text, formattingLists: settings.dictation.formattedLists, font: destination.font)
             lastPaste = paste
-            let outcome = TextInserter.insert(paste, pressingReturn: pressesEnter)
+            let outcome = TextInserter.insert(paste, sendingIn: pressesEnter ? destination.app : nil)
             recordStats(paste.text, spoken: stoppedAt - startedAt, in: destination.target, cost: cost(of: result))
             switch outcome {
             case .pasted:

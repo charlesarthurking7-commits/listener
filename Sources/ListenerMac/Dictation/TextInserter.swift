@@ -88,8 +88,9 @@ enum TextInserter {
         }
     }
 
-    /// Returns once Command-V is posted; Return and restoring the clipboard follow.
-    static func insert(_ paste: Paste, pressingReturn: Bool = false) -> Outcome {
+    /// Returns once Command-V is posted; Return, for a message dictated in `sendingIn`, and
+    /// restoring the clipboard follow.
+    static func insert(_ paste: Paste, sendingIn app: NSRunningApplication? = nil) -> Outcome {
         let pasteboard = NSPasteboard.general
         guard AXIsProcessTrusted() else {
             put(paste, on: pasteboard)
@@ -101,14 +102,10 @@ enum TextInserter {
         let ours = pasteboard.changeCount
         saved?.changeCount = ours
         post(kVK_ANSI_V, flags: .maskCommand)
-        if pressingReturn {
-            let app = NSWorkspace.shared.frontmostApplication
+        if let app {
             Task {
                 try? await Task.sleep(for: returnDelay)
-                // Return is for the app the text went into.
-                if NSWorkspace.shared.frontmostApplication == app {
-                    pressReturn()
-                }
+                pressReturn(in: app)
             }
         }
         Task {
@@ -136,9 +133,12 @@ enum TextInserter {
         }
     }
 
-    /// Presses Return in the app in front.
-    static func pressReturn() {
-        post(kVK_Return, flags: [])
+    /// Presses Return, unless the user has moved on from `app`: in another it could send
+    /// something they were still writing.
+    static func pressReturn(in app: NSRunningApplication?) {
+        if let app, app == NSWorkspace.shared.frontmostApplication {
+            post(kVK_Return, flags: [])
+        }
     }
 
     private static func post(_ key: Int, flags: CGEventFlags) {
