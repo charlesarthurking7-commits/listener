@@ -127,7 +127,7 @@ jobs:
         run: |
           sw_vers
           swift --version
-          echo "key=macos-$ImageVersion-${{ hashFiles('Package.resolved') }}" >> "$GITHUB_OUTPUT"
+          echo "key=macos-$ImageVersion-${{ hashFiles('Package.swift', 'Package.resolved') }}" >> "$GITHUB_OUTPUT"
       # A release is built from nothing but its own commit.
       - name: Restore built dependencies
         id: cache
@@ -162,36 +162,25 @@ jobs:
       - name: Package.resolved is complete
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: git diff --exit-code Package.resolved
+      # The command is only in debug builds. Before the cache is saved, so that it holds this build too.
+      - name: Render every screen
+        id: screens
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        timeout-minutes: 10
+        run: swift run --disable-index-store listener snapshot build/screens
+      - name: Upload the screens
+        if: ${{ !cancelled() && steps.screens.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: build/screens/*.png
+          if-no-files-found: error
       - name: Save built dependencies
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' && github.ref_type != 'tag' && !startsWith(steps.cache.outputs.cache-matched-key, steps.toolchain.outputs.key) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - name: Render every screen
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && hashFiles('Sources/ListenerApp/SnapshotCommand.swift') != '' }}
-        timeout-minutes: 5
-        run: build/Listener.app/Contents/MacOS/listener snapshot build/screens
-      - name: Upload the screens
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && hashFiles('Sources/ListenerApp/SnapshotCommand.swift') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: screens
-          path: build/screens/*.png
-          if-no-files-found: error
-      - name: Trial, the app as it was on a Mac without Xcode
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          before="$RUNNER_TEMP/before"
-          cp .build/release/listener "$before"
-          otool -l "$before" | sed -nE 's|^ *path (/Applications/.*) \(offset [0-9]+\)$|\1|p' |
-            while read -r path; do install_name_tool -delete_rpath "$path" "$before"; done
-          codesign --force --sign - "$before"
-          "$before" --version || echo "The old build does not start here: $?"
-          ls -l build/Listener.app/Contents/Frameworks
-          codesign --display --verbose=2 build/Listener.app/Contents/Frameworks/*.dylib
-          DYLD_PRINT_LIBRARIES=1 build/Listener.app/Contents/MacOS/listener --version
       - name: Package
         id: package
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
@@ -200,17 +189,6 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         timeout-minutes: 5
         run: scripts/verify-app.sh
-      - name: Trial, the hardened runtime with Core ML and yt-dlp
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 12
-        run: |
-          listener=build/Listener.app/Contents/MacOS/listener
-          "$listener" transcribe --no-summary Fixtures/delayed-executions/them.wav
-          brew install --quiet yt-dlp
-          python3 -m http.server 8765 --directory Fixtures &
-          sleep 2
-          "$listener" transcribe --no-summary http://127.0.0.1:8765/delayed-executions/them.wav
       # What release.yml signs, so the build that ships is the build that was checked.
       - name: Upload the app
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
@@ -220,65 +198,6 @@ jobs:
           path: build/Listener.dmg*
           if-no-files-found: error
           retention-days: 7
-
-  # Trial: is this label quicker to get, and does the app work on the oldest macOS it names?
-  macos-15:
-    name: Trial on macOS 15
-    runs-on: macos-15
-    concurrency:
-      group: macos-15-${{ github.ref }}
-      cancel-in-progress: false
-    continue-on-error: true
-    timeout-minutes: 45
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: sw_vers && swift --version
-      - run: swift build --product ListenerPackageTests --disable-index-store
-      - run: swift test --skip-build
-        timeout-minutes: 5
-      - run: scripts/build-app.sh
-        id: bundle
-        if: ${{ !cancelled() }}
-      # Before macOS 26 the floating window has no Liquid Glass and falls back to another look.
-      - run: build/Listener.app/Contents/MacOS/listener snapshot build/screens
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
-        timeout-minutes: 5
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
-        with:
-          name: screens-macos-15
-          path: build/screens/*.png
-          if-no-files-found: error
-      - name: Trial, the app as it was on a Mac without Xcode
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          before="$RUNNER_TEMP/before"
-          cp .build/release/listener "$before"
-          otool -l "$before" | sed -nE 's|^ *path (/Applications/.*) \(offset [0-9]+\)$|\1|p' |
-            while read -r path; do install_name_tool -delete_rpath "$path" "$before"; done
-          codesign --force --sign - "$before"
-          "$before" --version || echo "The old build does not start here: $?"
-          ls -l build/Listener.app/Contents/Frameworks
-          codesign --display --verbose=2 build/Listener.app/Contents/Frameworks/*.dylib
-          DYLD_PRINT_LIBRARIES=1 build/Listener.app/Contents/MacOS/listener --version
-      - run: scripts/package-app.sh && scripts/verify-app.sh
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
-      - name: The hardened runtime with Core ML and yt-dlp
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
-        timeout-minutes: 12
-        run: |
-          listener=build/Listener.app/Contents/MacOS/listener
-          "$listener" transcribe --no-summary Fixtures/delayed-executions/them.wav
-          brew install --quiet yt-dlp
-          python3 -m http.server 8765 --directory Fixtures &
-          sleep 2
-          "$listener" transcribe --no-summary http://127.0.0.1:8765/delayed-executions/them.wav
 
   # The one check that branch protection needs to require.
   passed:

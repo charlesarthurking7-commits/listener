@@ -22,10 +22,15 @@ struct ListenerCommand: AsyncParsableCommand {
             ReadPageCommand.self,
             DictateCommand.self,
             DemoCommand.self,
-            SnapshotCommand.self,
             SecretsCommand.self,
-        ]
+        ] + developerCommands
     )
+
+    #if DEBUG
+        private static let developerCommands: [any ParsableCommand.Type] = [SnapshotCommand.self]
+    #else
+        private static let developerCommands: [any ParsableCommand.Type] = []
+    #endif
 
     @OptionGroup var options: GlobalOptions
 

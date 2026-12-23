@@ -4,7 +4,8 @@ import SwiftUI
 /// The design tokens; docs/PLAN.md has the reasoning. A solid frame around one sheet that
 /// holds everything, structure from type and space, and three colours that each mean one
 /// thing: the accent is the user's side of a call, red is recording and amber is a problem.
-/// Text passes 4.5:1 on every surface it sits on.
+/// Text passes 4.5:1 on every surface it sits on; the floating window, which has any page
+/// behind it, leaves out the tertiary one.
 enum Theme {
     // MARK: Surfaces
 
@@ -19,11 +20,11 @@ enum Theme {
     static let selection = adaptive(light: 0x101214, dark: 0xFFFFFF, alpha: (0.06, 0.08))
     /// Behind an answer on the glass window, so it reads over any page or picture.
     static let reading = adaptive(light: 0xFFFFFF, dark: 0x0E1013, alpha: (0.66, 0.6))
-    /// Clear's whole background: dark enough under light text to read over video or a
-    /// busy desktop, light enough to see through.
-    static let clearTint = Color(nsColor: rgb(0x07080B, 0.5))
+    /// Clear's whole background. Nothing behind it is blurred, so any lighter and words on a
+    /// page behind run into the answer's.
+    static let clearTint = Color(nsColor: rgb(0x07080B, 0.84))
     /// The dictation pill, dark over any app.
-    static let pill = Color(nsColor: rgb(0x0E1012, 0.94))
+    static let pill = Color(nsColor: rgb(0x0E1012))
 
     // MARK: Lines
 
@@ -46,7 +47,7 @@ enum Theme {
     static let accentText = adaptive(light: 0x00708A, dark: 0x5BD3E6)
     /// The other side of a call, in a picture of it.
     static let otherSide = adaptive(light: 0x8F96A1, dark: 0x5F6772)
-    static let recording = adaptive(light: 0xDB2B23, dark: 0xFF5147)
+    static let recording = adaptive(light: 0xDB2B23, dark: 0xF23B30)
     static let warning = adaptive(light: 0x8F5200, dark: 0xF0B45F)
     /// A word a search found.
     static let found = adaptive(light: 0xFFD84D, dark: 0xF0B45F, alpha: (0.5, 0.3))
@@ -64,6 +65,8 @@ enum Theme {
     static let pageInset: CGFloat = 28
     /// The widest a page's text runs, its margin included.
     static let pageWidth: CGFloat = 760
+    /// What the floating window keeps clear at its sides.
+    static let windowInset: CGFloat = 18
     static let radius: CGFloat = 8
     static let windowRadius: CGFloat = 18
 

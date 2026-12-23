@@ -65,6 +65,10 @@ public enum SampleCall {
         answer(id: 5, .recap, at: 190, SampleAnswers.recap, firstWordMs: 1_600),
     ]
 
+    static func model(for tier: AnswerTier) -> String {
+        tier == .deep ? "claude-opus-5-6" : "claude-sonnet-5-6"
+    }
+
     static func answer(
         id: Int, _ tier: AnswerTier = .quick, screen: ScreenAsk? = nil, at seconds: Double = 30,
         _ text: String = SampleAnswers.quick, firstWordMs: Double = 900
@@ -73,7 +77,7 @@ public enum SampleCall {
         latency.hotkeyToFirstToken = firstWordMs
         latency.hotkeyToDone = firstWordMs * 2.5
         return AnswerRecord(
-            id: id, tier: tier, model: tier == .quick ? "claude-sonnet-5-6" : "claude-opus-5-6", askedAt: seconds,
+            id: id, tier: tier, model: model(for: tier), askedAt: seconds,
             text: text, latency: latency, cost: 0.012, sawScreen: screen == nil ? nil : true, screenAsk: screen)
     }
 
@@ -101,7 +105,7 @@ extension CallViewState {
         failed: String? = nil
     ) {
         let now = Date()
-        apply(.answerStarted(id: id, tier: tier, model: "claude-sonnet-5-6", screen: screen), now: now)
+        apply(.answerStarted(id: id, tier: tier, model: SampleCall.model(for: tier), screen: screen), now: now)
         if !text.isEmpty {
             apply(.answerText(id: id, delta: text), now: now.addingTimeInterval(0.8))
         }

@@ -134,20 +134,20 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 $0.model.ask(.screen)
             },
         ]
-        let tabStop = shortcutTabStop(for: entries)
+        let window = Entry(
+            actions.isWindowVisible() ? "Hide Window" : "Show Window", "macwindow", .toggleWindow
+        ) { $0.actions.toggleWindow() }
+        let tabStop = shortcutTabStop(for: entries + [window])
         for entry in entries {
             menu.addItem(item(entry, tabStop: tabStop))
         }
         if dictation.isEnabled {
             menu.addItem(.separator())
-            addDictationItems(to: menu, callRunning: !state.canStart)
+            addDictationItems(to: menu, callRunning: !state.canStart, tabStop: tabStop)
         }
         menu.addItem(.separator())
         menu.addItem(callTypeItem(enabled: state.canStart))
-        let windowEntry = Entry(
-            actions.isWindowVisible() ? "Hide Window" : "Show Window", "macwindow", .toggleWindow
-        ) { $0.actions.toggleWindow() }
-        menu.addItem(item(windowEntry, tabStop: shortcutTabStop(for: [windowEntry])))
+        menu.addItem(item(window, tabStop: tabStop))
         menu.addItem(windowSettingsItem())
         if let summary = model.lastSummaryFile {
             let call = URL(fileURLWithPath: summary).deletingLastPathComponent().path
@@ -159,7 +159,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(item(Entry("Quit Listener", "power") { $0.actions.quit() }))
     }
 
-    private func addDictationItems(to menu: NSMenu, callRunning: Bool) {
+    private func addDictationItems(to menu: NSMenu, callRunning: Bool, tabStop: CGFloat) {
         guard DictationSetup.hasAccessibility else {
             let allow = Entry("Allow Dictation in Accessibility…", "mic.badge.plus") { _ in
                 DictationSetup.openAccessibilitySettings()
@@ -172,7 +172,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             listening ? "Stop Dictating" : "Dictate", listening ? "stop.circle" : "mic", shortcut: "fn fn",
             enabled: listening || (!dictation.isActive && !callRunning)
         ) { $0.dictation.toggle() }
-        menu.addItem(item(dictate, tabStop: shortcutTabStop(for: [dictate])))
+        menu.addItem(item(dictate, tabStop: tabStop))
         if dictation.hasLastDictation {
             menu.addItem(item(Entry("Copy Last Dictation", "doc.on.doc") { $0.dictation.copyLastText() }))
         }

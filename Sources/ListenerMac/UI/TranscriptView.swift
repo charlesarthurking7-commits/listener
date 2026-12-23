@@ -9,6 +9,8 @@ import SwiftUI
 /// slices, so interim words redraw only the live rows.
 struct TranscriptView: View {
     let model: CallModel
+    /// Kept clear at its sides, inside the scroller.
+    var inset: CGFloat = 0
     @State private var followsLatest = true
     @State private var isUserScrolling = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,66 +19,80 @@ struct TranscriptView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    SettledRows(model: model)
-                    LiveRows(model: model)
-                    Color.clear
-                        .frame(height: 12)
-                        .id(Self.bottom)
+            rows
+                .onScrollPhaseChange { _, phase in
+                    isUserScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
                 }
-            }
-            .modifier(SoftTopEdge())
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .alignment)
-            // While following, growing text and a card appearing above both keep the
-            // newest line in place at the bottom. After scrolling up, nothing moves.
-            .defaultScrollAnchor(followsLatest ? .bottom : nil, for: .sizeChanges)
-            .onScrollPhaseChange { _, phase in
-                isUserScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
-            }
-            .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-                ScrollMetrics(
-                    offset: geometry.contentOffset.y,
-                    distanceFromBottom: geometry.contentSize.height - geometry.visibleRect.maxY
-                )
-            } action: { old, new in
-                if new.distanceFromBottom <= 24 {
-                    followsLatest = true
-                } else if isUserScrolling, new.offset < old.offset - 1 {
-                    // Only the user scrolling up unpins. New lines, rows being measured
-                    // and the answer card changing size above all move the content too,
-                    // and must not stop the following.
-                    followsLatest = false
-                }
-            }
-            .onAppear {
-                // Rows are measured as they appear, so the first offset can fall short.
-                Task {
-                    proxy.scrollTo(Self.bottom, anchor: .bottom)
-                }
-            }
-            .onChange(of: model.transcriptRevision) {
-                if followsLatest {
-                    proxy.scrollTo(Self.bottom, anchor: .bottom)
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if !followsLatest {
-                    JumpToLatestButton {
+                .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
+                    ScrollMetrics(
+                        offset: geometry.contentOffset.y,
+                        distanceFromBottom: geometry.contentSize.height - geometry.visibleRect.maxY
+                    )
+                } action: { old, new in
+                    if new.distanceFromBottom <= 24 {
                         followsLatest = true
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                            proxy.scrollTo(Self.bottom, anchor: .bottom)
-                        }
+                    } else if isUserScrolling, new.offset < old.offset - 1 {
+                        // Only the user scrolling up unpins. New lines, rows being measured
+                        // and the answer card changing size above all move the content too,
+                        // and must not stop the following.
+                        followsLatest = false
                     }
-                    .padding(12)
-                    .transition(.opacity)
                 }
-            }
-            .animation(.easeOut(duration: 0.15), value: followsLatest)
+                // An answer above takes some of the height at once. The scroll keeps its place at
+                // the bottom but not always the rows there, so it is asked for them.
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    $0.containerSize.height
+                } action: { _, _ in
+                    if followsLatest {
+                        proxy.scrollTo(Self.bottom, anchor: .bottom)
+                    }
+                }
+                .onAppear {
+                    // Rows are measured as they appear, so the first offset can fall short.
+                    Task {
+                        proxy.scrollTo(Self.bottom, anchor: .bottom)
+                    }
+                }
+                .onChange(of: model.transcriptRevision) {
+                    if followsLatest {
+                        proxy.scrollTo(Self.bottom, anchor: .bottom)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if !followsLatest {
+                        JumpToLatestButton {
+                            followsLatest = true
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                                proxy.scrollTo(Self.bottom, anchor: .bottom)
+                            }
+                        }
+                        .padding(12)
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.15), value: followsLatest)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Transcript")
+    }
+
+    private var rows: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                SettledRows(model: model)
+                LiveRows(model: model)
+                Color.clear
+                    .frame(height: 12)
+                    .id(Self.bottom)
+            }
+            .padding(.horizontal, inset)
+        }
+        .modifier(SoftTopEdge())
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        // While following, growing text and a card appearing above both keep the newest
+        // line in place at the bottom. After scrolling up, nothing moves.
+        .defaultScrollAnchor(followsLatest ? .bottom : nil, for: .sizeChanges)
     }
 }
 
@@ -122,7 +138,7 @@ private struct TranscriptRowView: View, Equatable {
                     if let start = row.start {
                         Text(DisplayFormat.clock(start))
                             .font(.clock)
-                            .foregroundStyle(Theme.tertiaryText)
+                            .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 .frame(height: 16)
@@ -130,7 +146,7 @@ private struct TranscriptRowView: View, Equatable {
             Text(row.text)
                 .font(.prose)
                 .lineSpacing(4)
-                .foregroundStyle(row.isInterim ? Theme.tertiaryText : Theme.text)
+                .foregroundStyle(row.isInterim ? Theme.secondaryText : Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
