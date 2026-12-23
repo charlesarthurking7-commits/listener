@@ -940,15 +940,17 @@ final class CallSessionTests {
         await setup.stop()
 
         let page = PagedCamera.page
-        // The plan and its solution share the plan's picture of the screen; a solution
-        // asked for again pictures the screen as it is by then.
+        // The plan and its solution share the plan's picture of the screen. A solution asked
+        // for again pictures the screen as it is by then, and keeps the plan's as a page:
+        // the task may no longer be on the screen.
         #expect(
             answerRequests(model).map { pictures(in: $0) } == [
-                [page(1), page(2), page(3)], [page(1), page(2), page(3)], [page(4)], [page(1), page(2), page(5)],
+                [page(1), page(2), page(3)], [page(1), page(2), page(3)], [page(4)],
+                [page(1), page(2), page(3), page(5)],
             ])
         let answers = await session.answers.sorted { $0.id < $1.id }
         #expect(answers.map(\.screenAsk) == [.plan, .solution, .question, .solution])
-        #expect(answers.map(\.keptPages) == [2, 2, nil, 2])
+        #expect(answers.map(\.keptPages) == [2, 2, nil, 3])
         #expect(answers.allSatisfy { $0.error == nil })
         #expect(pagesKept(setup.recorder) == [1, 2, 0])
         #expect(setup.recorder.warnings.isEmpty)
@@ -982,6 +984,106 @@ final class CallSessionTests {
         #expect(
             answerRequests(model).map { pictures(in: $0) } == [
                 [page(1), page(2)], [page(1), page(3), page(4)],
+            ])
+    }
+
+    @Test func aPlanCarriesOnWhileOtherAnswersComeAndGo() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(2)) {
+            request in
+            (request.user.last?.text ?? "").contains("Give me the plan")
+                ? Array(repeating: "step", count: 200).joined(separator: " ") : tradeAnswer
+        }
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.keepPage()
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 1).isEmpty })
+        // Two answers are asked for while the plan is being written.
+        await session.requestAnswer(.quick)
+        #expect(await eventually { await session.answers.count == 1 })
+        await session.requestScreenAnswer(.question)
+        #expect(await eventually { await session.answers.count == 4 })
+        await setup.stop()
+
+        let answers = await session.answers
+        #expect(answers.map(\.id) == [2, 3, 1, 4])
+        #expect(answers.map(\.screenAsk) == [nil, .question, .plan, .solution])
+        #expect(answers.allSatisfy { $0.error == nil })
+        #expect(answers[2].text.split(separator: " ").count == 200)
+        // Its page stayed with it, and went on to the solution.
+        #expect(pagesKept(setup.recorder) == [1, 0])
+        #expect(answers.map(\.keptPages) == [nil, nil, 1, 1])
+    }
+
+    @Test func aPlanBehindTheCardCanStillBeStoppedOrReplaced() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(10)) {
+            request in
+            (request.user.last?.text ?? "").contains("Give me the plan")
+                ? Array(repeating: "step", count: 400).joined(separator: " ") : tradeAnswer
+        }
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.keepPage()
+        await session.requestScreenAnswer(.plan)
+        await session.requestAnswer(.quick)
+        #expect(await eventually { await session.answers.map(\.id) == [2] })
+        await session.cancelAnswer(id: 1)
+        #expect(await session.answers.map(\.id) == [2, 1])
+
+        // The next plan takes the page the stopped one handed back, and so does the one after.
+        await session.requestScreenAnswer(.plan)
+        await session.requestAnswer(.quick)
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 5).isEmpty })
+        await setup.stop()
+
+        let plans = await session.answers.filter { $0.screenAsk == .plan }
+        #expect(plans.map(\.id) == [1, 3, 5])
+        #expect(plans.allSatisfy { $0.error == CallSession.cancelledMessage && $0.keptPages == 1 })
+        #expect(await session.answers.allSatisfy { $0.screenAsk != .solution })
+    }
+
+    @Test func aSolutionAskedForWhileItsPlanIsBeingWrittenIsTheOneThatFollows() async throws {
+        let model = taskModel()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: ScriptedScreenCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.plan)
+        await session.requestScreenAnswer(.solution)
+        #expect(await eventually { await session.answers.count == 2 })
+        await setup.stop()
+
+        // One solution, and it keeps to the plan.
+        #expect(await session.answers.map(\.screenAsk) == [.plan, .solution])
+        #expect(await session.answers.allSatisfy { $0.error == nil })
+        #expect(answerRequests(model).last?.userText.contains("My plan for the task on my screen:") == true)
+        #expect(setup.recorder.warnings == ["The solution follows as soon as its plan is written."])
+    }
+
+    @Test func aSolutionAskedForAgainStillSeesTheTaskItsPlanWasMadeFrom() async throws {
+        let model = taskModel()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 2 })
+        await session.requestScreenAnswer(.solution)
+        #expect(await eventually { await session.answers.count == 3 })
+        // A new task starts from its own screen alone.
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 5 })
+        await setup.stop()
+
+        let page = PagedCamera.page
+        #expect(
+            answerRequests(model).map { pictures(in: $0) } == [
+                [page(1)], [page(1)], [page(1), page(2)], [page(3)], [page(3)],
             ])
     }
 

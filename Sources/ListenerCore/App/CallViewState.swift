@@ -392,17 +392,26 @@ public struct CallViewState: Sendable, Equatable {
             card.cost = record.cost
             card.status = record.error.map(AnswerCard.Status.failed) ?? .finished
         }
+        // Written behind another answer that has since been dismissed. Its solution starts
+        // next and would take the empty card.
+        if record.screenAsk == .plan, answer == nil {
+            shownAnswerID = record.id
+        }
     }
 
     /// An answer replaced or dismissed while it was being written keeps the words it
     /// got to, as an answer to step back to; one with no words yet is forgotten.
     private mutating func answerFailed(_ id: Int, message: String) {
-        if planID == id {
+        let isPlan = planID == id
+        if isPlan {
             // A plan that was not finished is not one the session kept.
             planID = nil
         }
         guard message == CallSession.cancelledMessage else {
             updateAnswer(id) { $0.status = .failed(message) }
+            if isPlan, shownAnswerID != id {
+                addNotice(.warning, "The plan failed. \(message)")
+            }
             return
         }
         guard let index = answers.firstIndex(where: { $0.id == id }) else {

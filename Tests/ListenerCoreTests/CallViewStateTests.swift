@@ -143,6 +143,43 @@ struct CallViewStateTests {
         #expect(state.waitingSolution?.id == 2)
     }
 
+    @Test func aPlanWrittenBehindAnotherAnswerTakesTheCardWhenNothingIsOnIt() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan), now: start)
+        state.apply(.answerStarted(id: 2, tier: .quick, model: "sonnet"), now: start)
+        state.dismissAnswer()
+        state.apply(.answerText(id: 1, delta: "1. Jo"), now: start)
+        #expect(state.answer == nil)
+
+        var plan = AnswerRecord(id: 1, tier: .deep, model: "opus", askedAt: 4, text: "1. Join.")
+        plan.screenAsk = .plan
+        var reading = state
+        state.apply(.answerFinished(plan), now: start)
+        state.apply(.answerStarted(id: 3, tier: .deep, model: "opus", screen: .solution), now: start)
+        // The plan is what the solution goes by, so it comes first.
+        #expect(state.answer?.id == 1 && state.waitingSolution?.id == 3)
+
+        // An answer being read keeps the card.
+        reading.stepAnswer(back: false)
+        reading.apply(.answerFinished(plan), now: start)
+        #expect(reading.answer?.id == 2)
+    }
+
+    @Test func aPlanThatFailsBehindAnotherAnswerSaysSo() {
+        var state = listening()
+        state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan), now: start)
+        var onTheCard = state
+        onTheCard.apply(.answerFailed(id: 1, message: "Overloaded."), now: start)
+        #expect(onTheCard.answer?.status == .failed("Overloaded.") && onTheCard.notices.isEmpty)
+
+        state.apply(.answerStarted(id: 2, tier: .quick, model: "sonnet"), now: start)
+        var stopped = state
+        state.apply(.answerFailed(id: 1, message: "Overloaded."), now: start)
+        #expect(state.answer?.id == 2 && state.notices.map(\.message) == ["The plan failed. Overloaded."])
+        stopped.apply(.answerFailed(id: 1, message: CallSession.cancelledMessage), now: start)
+        #expect(stopped.notices.isEmpty)
+    }
+
     @Test func aPlanThatWasCutShortOrFailedIsNotTheCallsPlan() {
         var state = listening()
         state.apply(.answerStarted(id: 1, tier: .deep, model: "opus", screen: .plan), now: start)
