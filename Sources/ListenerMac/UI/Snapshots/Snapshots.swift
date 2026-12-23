@@ -372,7 +372,8 @@ private final class Photographer {
     /// An open menu keeps the run loop to itself, so a timer takes the picture and closes it.
     private func pictureMenu(of status: StatusItemController, over backdrop: NSWindow) {
         openMenu = nil
-        let menu = NSMenu()
+        // Not Sendable, but the timer fires on the main thread too.
+        nonisolated(unsafe) let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = status
         let timer = Timer(timeInterval: 0.7, repeats: false) { _ in

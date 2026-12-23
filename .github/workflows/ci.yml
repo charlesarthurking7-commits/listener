@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
-  cancel-in-progress: true
-
 defaults:
   run:
     shell: bash
@@ -63,6 +59,10 @@ jobs:
 
   core-linux:
     name: Lint and core tests (Linux)
+    # A newer push replaces this one. A tag's run is in a group of its own.
+    concurrency:
+      group: linux-${{ github.ref_type == 'tag' && github.run_id || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     container: swift:6.2
     timeout-minutes: 20
@@ -108,6 +108,10 @@ jobs:
 
   macos:
     name: Build app and test (macOS)
+    # Macs are scarce: one that has started finishes, then only the newest push gets the next.
+    concurrency:
+      group: macos-${{ github.ref_type == 'tag' && github.run_id || github.ref }}
+      cancel-in-progress: false
     runs-on: macos-26
     timeout-minutes: 45
     steps:
