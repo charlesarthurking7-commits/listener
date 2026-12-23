@@ -200,8 +200,8 @@ private struct FloatingCapsule: ViewModifier {
     }
 }
 
-/// Lines scrolling up to the answer card fade out over a few points instead of being cut
-/// off under its edge and shadow. The mask is fixed to the view, not the content, so the
+/// Lines scrolling up to the answer fade out over a few points instead of being cut off at
+/// the line under it. The mask is fixed to the view, not the content, so the
 /// render server draws it once rather than on every scroll.
 private struct SoftTopEdge: ViewModifier {
     func body(content: Content) -> some View {

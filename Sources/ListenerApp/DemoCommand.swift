@@ -21,7 +21,7 @@ struct DemoCommand: ParsableCommand {
     @Flag(help: "Canned answers instead of Claude: no API key, Keychain or network.")
     var scriptedAnswers = false
 
-    @Option(help: "Open the main window at launch: calls, call-types, dictionary or settings.")
+    @Option(help: "Open the main window at launch: calls, recordings, call-types, dictionary, insights or settings.")
     var open: String?
 
     @Option(help: "Show the app in light or dark mode, whatever the Mac uses.")

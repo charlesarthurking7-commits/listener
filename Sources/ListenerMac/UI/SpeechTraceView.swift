@@ -16,7 +16,7 @@ struct SpeechTraceView: View {
     var body: some View {
         let length = max(detail.call.duration ?? 0, detail.turns.map(\.end).max() ?? 0, 1)
         Canvas { context, size in
-            draw(length: length, in: &context, size: size)
+            draw(length: length, in: context, size: size)
         }
         .frame(height: axis + (isRecording ? 0 : Self.reach) + Self.times)
         .accessibilityElement(children: .ignore)
@@ -27,33 +27,31 @@ struct SpeechTraceView: View {
     private var isRecording: Bool { detail.call.recording != nil }
     private var axis: CGFloat { (isRecording ? 0 : Self.names) + Self.reach }
 
-    private func draw(length: Double, in context: inout GraphicsContext, size: CGSize) {
+    private func draw(length: Double, in context: GraphicsContext, size: CGSize) {
         let slices = Int(size.width / Self.step)
         let trace = SpeechTrace(turns: detail.turns, length: length, slices: slices)
-        var mine = Path()
-        var theirs = Path()
-        for slice in 0..<slices {
-            let x = CGFloat(slice) * Self.step
-            add(trace.me[slice], at: x, up: true, to: &mine)
-            add(trace.them[slice], at: x, up: isRecording, to: &theirs)
-        }
         context.fill(
             Path(CGRect(x: 0, y: axis - 0.25, width: size.width, height: 0.5)), with: .color(Theme.otherSide))
-        context.fill(theirs, with: .color(Theme.otherSide))
-        context.fill(mine, with: .color(Theme.accent))
+        for slice in 0..<slices {
+            let x = CGFloat(slice) * Self.step
+            drawBar(trace.me[slice], at: x, up: true, color: Theme.accent, in: context)
+            drawBar(trace.them[slice], at: x, up: isRecording, color: Theme.otherSide, in: context)
+        }
         drawTimes(length: length, in: context, size: size)
         drawAnswers(length: length, in: context, size: size)
     }
 
-    private func add(_ level: Double, at x: CGFloat, up: Bool, to path: inout Path) {
+    /// Each on its own: as one path of many bars, macOS drew some with a corner missing.
+    private func drawBar(_ level: Double, at x: CGFloat, up: Bool, color: Color, in context: GraphicsContext) {
         guard level > 0 else {
             return
         }
         let height = max(2, level * (Self.reach - 2))
         let y = up ? axis - 1.5 - height : axis + 1.5
-        path.addRoundedRect(
-            in: CGRect(x: x, y: y, width: Self.bar, height: height),
-            cornerSize: CGSize(width: Self.bar / 2, height: Self.bar / 2))
+        context.fill(
+            Path(
+                roundedRect: CGRect(x: x, y: y, width: Self.bar, height: height), cornerRadius: Self.bar / 2),
+            with: .color(color))
     }
 
     /// A time every so often along the bottom, and the call's length at the end.

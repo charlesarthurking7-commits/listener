@@ -36,8 +36,11 @@ struct CallsView: View {
                 } else if let detail = model.detail {
                     CallDetailView(model: model, detail: detail)
                         .id(detail.call.id)
-                } else {
+                } else if model.selection == nil {
                     NoCallView(model: model)
+                } else {
+                    // The call picked is being read.
+                    Color.clear
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -278,7 +281,6 @@ private struct NoCallView: View {
                 SetupChecklist(model: model.call)
             } else {
                 placeholder
-                    .padding(.top, 40)
             }
         }
     }

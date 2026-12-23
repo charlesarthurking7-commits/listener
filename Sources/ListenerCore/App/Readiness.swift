@@ -95,8 +95,6 @@ public struct ReadinessItem: Sendable, Equatable, Identifiable {
     public let detail: String
     public let status: Status
     public let fix: ReadinessFix?
-    /// A few words for the compact list once everything is set up, e.g. "Allowed".
-    public let summary: String
 }
 
 /// How far the setup checklist is: items that need nothing more from the user, out of all.
@@ -125,8 +123,7 @@ public enum Readiness {
         ReadinessProgress(done: items.filter { $0.status == .ready || $0.status == .willAsk }.count, total: items.count)
     }
 
-    /// The full checklist shows until nothing blocks a call and nothing is limited;
-    /// after that a compact summary is enough.
+    /// The checklist shows until nothing blocks a call and nothing is limited.
     public static func needsAttention(_ items: [ReadinessItem]) -> Bool {
         items.contains { $0.status == .blocking || $0.status == .limited }
     }
@@ -136,17 +133,17 @@ public enum Readiness {
         case .granted:
             ReadinessItem(
                 id: "microphone", title: "Microphone", detail: "Allowed. Your voice is \"You\" in the transcript.",
-                status: .ready, fix: nil, summary: "Allowed")
+                status: .ready, fix: nil)
         case .notDetermined:
             ReadinessItem(
                 id: "microphone", title: "Microphone",
                 detail: "macOS will ask for access when you press Start. Choose Allow.",
-                status: .willAsk, fix: nil, summary: "macOS asks on Start")
+                status: .willAsk, fix: nil)
         case .denied:
             ReadinessItem(
                 id: "microphone", title: "Microphone",
                 detail: "Access is off. Turn on Listener in Privacy & Security > Microphone, then press Start again.",
-                status: .blocking, fix: .openPrivacySettings(.microphone), summary: "Turned off")
+                status: .blocking, fix: .openPrivacySettings(.microphone))
         }
     }
 
@@ -156,27 +153,25 @@ public enum Readiness {
             ReadinessItem(
                 id: "systemAudio", title: "System audio",
                 detail: "Allowed. The Mac's audio is \"Them\" in the transcript.",
-                status: .ready, fix: nil, summary: "Allowed")
+                status: .ready, fix: nil)
         case nil:
             ReadinessItem(
                 id: "systemAudio", title: "System audio",
                 detail:
                     "macOS asks for System Audio Recording the first time. If \"Them\" stays silent, turn on Listener "
                     + "under Screen & System Audio Recording.",
-                status: .willAsk, fix: .openPrivacySettings(.screenAndSystemAudioRecording),
-                summary: "macOS asks on Start")
+                status: .willAsk, fix: .openPrivacySettings(.screenAndSystemAudioRecording))
         case .granted:
             ReadinessItem(
                 id: "systemAudio", title: "System audio", detail: "Screen Recording is allowed.",
-                status: .ready, fix: nil, summary: "Allowed")
+                status: .ready, fix: nil)
         case .notDetermined, .denied:
             ReadinessItem(
                 id: "systemAudio", title: "System audio",
                 detail:
                     "The ScreenCaptureKit backend needs Screen Recording. macOS asks when you press Start; if you "
                     + "denied it before, turn on Listener under Screen & System Audio Recording.",
-                status: .willAsk, fix: .openPrivacySettings(.screenAndSystemAudioRecording),
-                summary: "macOS asks on Start")
+                status: .willAsk, fix: .openPrivacySettings(.screenAndSystemAudioRecording))
         }
     }
 
@@ -187,7 +182,7 @@ public enum Readiness {
         case "fake":
             item(
                 .blocking, "speech.provider is \"fake\", which only works with listener replay --script.",
-                fix: .editSettings, summary: "Needs setting up")
+                fix: .editSettings)
         default:
             googleSpeech(input)
         }
@@ -197,32 +192,30 @@ public enum Readiness {
         if let problem = input.googleCredentialsProblem {
             return item(
                 .blocking, "Google credentials: \(problem)",
-                fix: .runInTerminal("gcloud auth application-default login"), summary: "Needs signing in")
+                fix: .runInTerminal("gcloud auth application-default login"))
         }
         guard let project = input.googleProjectID, !project.trimmingCharacters(in: .whitespaces).isEmpty else {
             return item(
                 .blocking, "Set speech.googleProjectID in settings.json to your Google Cloud project.",
-                fix: .editSettings, summary: "Needs a project")
+                fix: .editSettings)
         }
-        return item(.ready, "Google Cloud, project \(project).", summary: "Google Cloud")
+        return item(.ready, "Google Cloud, project \(project).")
     }
 
     private static func onDeviceSpeech(_ status: OnDeviceSpeechStatus?) -> ReadinessItem {
         switch status {
         case nil, .checking:
-            item(.preparing, "Checking Apple's on-device speech model.", summary: "Checking")
+            item(.preparing, "Checking Apple's on-device speech model.")
         case .downloading(let fraction):
             item(
                 .preparing,
                 "macOS is downloading the on-device speech model (\(percent(fraction))). "
-                    + "Wait for it to finish before starting a call.",
-                summary: "Downloading \(percent(fraction))")
+                    + "Wait for it to finish before starting a call.")
         case .ready(let locale):
             item(
-                .ready, "On this Mac (\(locale)). Call audio is not sent anywhere for transcription.",
-                summary: "On this Mac")
+                .ready, "On this Mac (\(locale)). Call audio is not sent anywhere for transcription.")
         case .failed(let message):
-            item(.blocking, message, fix: .editSettings, summary: "Unavailable")
+            item(.blocking, message, fix: .editSettings)
         }
     }
 
@@ -231,20 +224,20 @@ public enum Readiness {
     }
 
     private static func item(
-        _ status: ReadinessItem.Status, _ detail: String, fix: ReadinessFix? = nil, summary: String
+        _ status: ReadinessItem.Status, _ detail: String, fix: ReadinessFix? = nil
     ) -> ReadinessItem {
-        ReadinessItem(id: "speech", title: "Speech to text", detail: detail, status: status, fix: fix, summary: summary)
+        ReadinessItem(id: "speech", title: "Speech to text", detail: detail, status: status, fix: fix)
     }
 
     private static func answers(_ input: ReadinessInput) -> ReadinessItem {
         if input.hasAnthropicKey {
             return ReadinessItem(
                 id: "answers", title: "Answers and summary", detail: "Anthropic API key found.",
-                status: .ready, fix: nil, summary: "Key found")
+                status: .ready, fix: nil)
         }
         return ReadinessItem(
             id: "answers", title: "Answers and summary",
             detail: "No Anthropic API key, so the transcript works but answers and the summary are off.",
-            status: .limited, fix: .runInTerminal("listener secrets set anthropic"), summary: "No API key")
+            status: .limited, fix: .runInTerminal("listener secrets set anthropic"))
     }
 }

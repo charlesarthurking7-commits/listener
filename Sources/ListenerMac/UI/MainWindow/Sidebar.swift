@@ -125,7 +125,7 @@ private struct MonthFigure: View {
             showsBreakdown = true
         } label: {
             HStack(alignment: .firstTextBaseline) {
-                Text(MonthText.name)
+                Text(CallText.format(Date(), "MMMM"))
                 Spacer(minLength: 8)
                 Text(DisplayFormat.cost(spending.total))
                     .monospacedDigit()
@@ -151,7 +151,7 @@ private struct SpendingBreakdown: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
-                Text(MonthText.name)
+                Text(CallText.format(Date(), "MMMM"))
                     .font(.heading)
                 Spacer(minLength: 12)
                 Text(DisplayFormat.cost(spending.total))
@@ -205,21 +205,6 @@ private struct SpendingBreakdown: View {
         guard let since = spending.dictationCountedFrom else {
             return detail
         }
-        return "\(detail) Counted from \(MonthText.day(since)): earlier dictations are not in this."
-    }
-}
-
-private enum MonthText {
-    /// This month, e.g. "December".
-    static var name: String { format(Date(), "MMMM") }
-
-    /// "14 December"
-    static func day(_ date: Date) -> String { format(date, "d MMMM") }
-
-    private static func format(_ date: Date, _ format: String) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateFormat = format
-        return formatter.string(from: date)
+        return "\(detail) Counted from \(CallText.format(since, "d MMMM")): earlier dictations are not in this."
     }
 }

@@ -64,7 +64,7 @@ private struct ImportPopover: View {
                     .foregroundStyle(Theme.tertiaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Choose a File…") {
+                Button("Choose a file…") {
                     isPresented = false
                     imports.chooseFiles()
                 }

@@ -112,7 +112,7 @@ struct ReadinessTests {
         var input = ready
         input.systemAudioHeard = true
         let item = Readiness.check(input)[1]
-        #expect(item.status == .ready && item.summary == "Allowed" && item.fix == nil)
+        #expect(item.status == .ready && item.fix == nil)
     }
 
     @Test func speechNeedsAProjectAndCredentials() {

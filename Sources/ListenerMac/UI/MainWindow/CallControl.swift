@@ -13,7 +13,9 @@ struct CallControl: View {
             case .listening:
                 Button {
                     model.section = .calls
-                    model.calls.selection = model.calls.liveCallID
+                    if let live = model.calls.liveCallID {
+                        model.calls.selection = live
+                    }
                 } label: {
                     RecordingClock(since: call.listeningSince)
                         .padding(.horizontal, 10)

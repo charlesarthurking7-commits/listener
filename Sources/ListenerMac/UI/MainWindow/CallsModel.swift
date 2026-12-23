@@ -43,7 +43,8 @@ final class CallsModel {
     private(set) var calls: [SavedCall] = []
     private(set) var detail: CallDetail?
     private(set) var isSearching = false
-    private(set) var isWritingSummary = false
+    /// The calls whose summary was asked for from here and is being written.
+    private var beingSummarised: Set<URL> = []
     /// The latest problem, shown until the next action.
     var message: String?
     var tab = Tab.summary
@@ -122,6 +123,11 @@ final class CallsModel {
     /// There is nothing to list, so the page says how to get something.
     var isEmpty: Bool {
         listedCalls.isEmpty && (kind == .calls || imports.rows.isEmpty)
+    }
+
+    /// Whether the summary of the call on screen is being written.
+    var isWritingSummary: Bool {
+        detail.map { beingSummarised.contains($0.call.directory) } ?? false
     }
 
     /// The call types the saved calls used, most used first, for the filters.
@@ -275,9 +281,9 @@ final class CallsModel {
         guard let detail, !isWritingSummary, let model = environment.makeLanguageModel() else {
             return
         }
-        isWritingSummary = true
-        message = nil
         let directory = detail.call.directory
+        beingSummarised.insert(directory)
+        message = nil
         let settings = call.settings
         Task {
             do {
@@ -285,7 +291,7 @@ final class CallsModel {
             } catch {
                 message = "Could not write the summary: \(ErrorText.describe(error))"
             }
-            isWritingSummary = false
+            beingSummarised.remove(directory)
             if selection == directory {
                 loadDetail()
             }
@@ -302,12 +308,14 @@ final class CallsModel {
 
     /// Reads the list again when a call ends or its summary is written, and when an
     /// import ends. Those land in a call's own folder, which the root's watcher does not
-    /// see.
+    /// see. The root itself can be changed in Settings.
     private func followCalls() {
+        let phase = call.phase
         withObservationTracking {
             _ = call.outcome
             _ = call.phase
             _ = call.dueSummariesFinished
+            _ = call.settings.storage
             _ = imports.revision
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -315,11 +323,13 @@ final class CallsModel {
                     return
                 }
                 // The call that has just started, or just been saved, is the one to look at.
-                if self.kind == .calls, self.call.outcome != nil || self.call.phase == .listening {
+                if self.kind == .calls, self.call.phase != phase,
+                    self.call.outcome != nil || self.call.phase == .listening
+                {
                     self.showsNewest = true
                 }
                 // The first recording makes the folder, which could not be watched before.
-                if self.kind == .recordings, self.isWatching {
+                if self.isWatching {
                     self.watchRoot()
                 }
                 self.reloadList()
@@ -347,6 +357,10 @@ final class CallsModel {
             if let selection, !calls.contains(where: { $0.id == selection }) {
                 self.selection = nil
             }
+            // The filter goes with the last call of its type, or with the menu it is set in.
+            if let typeFilter, callTypes.count < 2 || !callTypes.contains(typeFilter) {
+                self.typeFilter = nil
+            }
             if let pending = pendingSelection {
                 pendingSelection = nil
                 if let call = calls.first(where: { $0.directory.resolvingSymlinksInPath().path == pending }) {
@@ -354,7 +368,7 @@ final class CallsModel {
                 }
             }
             let selected = selection
-            if (selection == nil && !showsSetup) || (showsNewest && changed) {
+            if (selection == nil && !showsSetup) || (showsNewest && (changed || liveCallID != nil)) {
                 showsNewest = false
                 selection = listedCalls.first?.id
             }
@@ -476,11 +490,7 @@ final class CallsModel {
         {
             return "Last week"
         }
-        let format =
-            calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMM" : "MMMM yyyy"
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.setLocalizedDateFormatFromTemplate(format)
-        return formatter.string(from: date)
+        let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        return CallText.format(date, isThisYear ? "MMMM" : "MMMM yyyy")
     }
 }

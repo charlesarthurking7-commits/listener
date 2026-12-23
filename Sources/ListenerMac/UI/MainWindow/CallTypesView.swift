@@ -235,7 +235,8 @@ private struct BackgroundList: View {
     }
 
     private func note(_ note: CallTypesModel.Note, empty: String) -> some View {
-        let file = model.files.first { $0.url.lastPathComponent == note.file && $0.problem == nil }
+        // A file that is still only Listener's note to the user has nothing to count.
+        let file = model.files.first { $0.url.lastPathComponent == note.file && $0.problem != "Empty" }
         let isEmpty = (model.texts[note] ?? "").isEmpty
         return HStack(spacing: 8) {
             Text(note.title)

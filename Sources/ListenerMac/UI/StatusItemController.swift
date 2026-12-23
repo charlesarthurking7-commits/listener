@@ -310,22 +310,3 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             attributes: [.font: NSFont.menuFont(ofSize: 0), .paragraphStyle: paragraph])
     }
 }
-
-/// A menu item that runs a closure, so the menu needs no selector per action.
-private final class ClosureMenuItem: NSMenuItem {
-    private let perform: () -> Void
-
-    init(title: String, perform: @escaping () -> Void) {
-        self.perform = perform
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
-    }
-
-    required init(coder: NSCoder) {
-        fatalError("ClosureMenuItem is created in code only")
-    }
-
-    @objc private func run() {
-        perform()
-    }
-}

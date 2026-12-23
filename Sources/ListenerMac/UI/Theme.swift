@@ -145,9 +145,8 @@ extension Font {
     static let code = Font.system(size: codeSize, design: .monospaced)
 
     static let codeSize: CGFloat = 12.5
-    static let answerSize: CGFloat = 17
     /// An answer on the floating window, read at a glance while talking.
-    static let answer = Font.system(size: answerSize)
+    static let answerSize: CGFloat = 17
 }
 
 /// A one-pixel line across, at any display scale.

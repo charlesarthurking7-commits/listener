@@ -2,7 +2,23 @@ import ListenerCore
 import SwiftUI
 
 /// How a call is named and timed in the list and on its page.
+@MainActor
 enum CallText {
+    private static var formatters: [String: DateFormatter] = [:]
+
+    /// The formatters are kept: making one takes long enough to show in a list of calls.
+    static func format(_ date: Date, _ format: String) -> String {
+        if let formatter = formatters[format] {
+            return formatter.string(from: date)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = format
+        formatters[format] = formatter
+        return formatter.string(from: date)
+    }
+
     /// The summary's title, or the call type and when, for a call without one.
     static func title(_ call: SavedCall) -> String {
         if let title = call.title, !title.isEmpty {
@@ -14,16 +30,11 @@ enum CallText {
     /// The list's margin: the time for calls today and yesterday, whose day is in the
     /// heading, the weekday this week, and the date before that.
     static func margin(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        if Calendar.current.isDateInToday(date) || Calendar.current.isDateInYesterday(date) {
-            formatter.dateFormat = "HH:mm"
-        } else if Calendar.current.isDate(date, equalTo: Date(), toGranularity: .weekOfYear) {
-            formatter.dateFormat = "EEE"
-        } else {
-            formatter.dateFormat = "d MMM"
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) || calendar.isDateInYesterday(date) {
+            return format(date, "HH:mm")
         }
-        return formatter.string(from: date)
+        return format(date, calendar.isDate(date, equalTo: Date(), toGranularity: .weekOfYear) ? "EEE" : "d MMM")
     }
 
     /// The days a group of calls covers, e.g. "Wed 28 Oct" or "22 to 23 Oct".
@@ -32,38 +43,27 @@ enum CallText {
         guard let first = dates.min(), let last = dates.max() else {
             return ""
         }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
         if calendar.isDate(first, inSameDayAs: last) {
-            formatter.dateFormat = "EEE d MMM"
-            return formatter.string(from: first)
+            return format(first, "EEE d MMM")
         }
-        formatter.dateFormat = "d MMM"
-        let end = formatter.string(from: last)
-        formatter.dateFormat = calendar.isDate(first, equalTo: last, toGranularity: .month) ? "d" : "d MMM"
-        return "\(formatter.string(from: first)) to \(end)"
+        let isOneMonth = calendar.isDate(first, equalTo: last, toGranularity: .month)
+        return "\(format(first, isOneMonth ? "d" : "d MMM")) to \(format(last, "d MMM"))"
     }
 
     /// "19 min", or "under a minute".
-    static func minutes(_ seconds: Double) -> String {
+    nonisolated static func minutes(_ seconds: Double) -> String {
         seconds < 60 ? "under a minute" : "\(Int((seconds / 60).rounded())) min"
     }
 
     /// "Monday 27 October", or with the year when it is not this year's.
     static func day(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateFormat =
-            Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year) ? "EEEE d MMMM" : "EEEE d MMMM yyyy"
-        return formatter.string(from: date)
+        let isThisYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+        return format(date, isThisYear ? "EEEE d MMMM" : "EEEE d MMMM yyyy")
     }
 
     /// "Today 08:33", "Yesterday 16:10" or "Monday 20 October, 10:00".
     static func when(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateFormat = "HH:mm"
-        let time = formatter.string(from: date)
+        let time = format(date, "HH:mm")
         if Calendar.current.isDateInToday(date) {
             return "Today \(time)"
         }

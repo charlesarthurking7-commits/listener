@@ -14,7 +14,6 @@ struct InsightsView: View {
                     detail:
                         "Press fn twice in any app and speak. How much you dictate, how fast, on which days and into which apps shows here after your first dictation."
                 )
-                .padding(.top, 8)
                 .padding(.bottom, 48)
             } else {
                 Totals(stats: model.stats)
