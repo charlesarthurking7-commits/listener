@@ -19,12 +19,23 @@ swift build --configuration "$configuration" --product listener "${target[@]}"
 binary="$(swift build --configuration "$configuration" --show-bin-path "${target[@]}")/listener"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/listener"
 cp App/Info.plist "$app/Contents/Info.plist"
 if build_number="$(git rev-list --count HEAD 2>/dev/null)"; then
     plutil -replace CFBundleVersion -string "$build_number" "$app/Contents/Info.plist"
 fi
 cp App/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+
+# Parts of the Swift runtime newer than macOS 15 come with Xcode, and SwiftPM only links
+# to them there: the app would open on this Mac and on none without Xcode. So they are
+# packed with the app, which then looks for them there instead.
+otool -l "$binary" | sed -nE 's|^ *path (.*/usr/lib/swift-.*) \(offset [0-9]+\)$|\1|p' | while read -r runtime; do
+    otool -L "$binary" | sed -nE 's|^.*@rpath/([^ ]+) .*|\1|p' | while read -r library; do
+        cp "$runtime/$library" "$app/Contents/Frameworks/"
+    done
+    install_name_tool -delete_rpath "$runtime" "$app/Contents/MacOS/listener"
+done
+install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/listener"
 
 scripts/sign-app.sh

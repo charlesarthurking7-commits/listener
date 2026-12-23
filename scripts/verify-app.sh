@@ -45,8 +45,11 @@ expect_same "architecture" arm64 "$(lipo -archs "$binary")"
 expect_same "minimum macOS" "$(info LSMinimumSystemVersion)" \
     "$(vtool -show-build "$binary" | awk '$1 == "minos" { print $2 }')"
 # A library found only next to Xcode would load here and nowhere else.
-expect_same "libraries outside macOS" "" \
-    "$(otool -L "$binary" | tail -n +2 | awk '{ print $1 }' | grep -vE '^(/usr/lib|/System/Library)/' || true)"
+expect_same "libraries come with macOS or the app" "$(ls "$app/Contents/Frameworks")" \
+    "$(otool -L "$binary" | tail -n +2 | awk '{ print $1 }' | grep -vE '^(/usr/lib|/System/Library)/' |
+        sed 's|^@rpath/||' | sort || true)"
+expect_same "nowhere else to look for them" "" \
+    "$(otool -l "$binary" | sed -nE 's|^ *path (.*) \(offset [0-9]+\)$|\1|p' | grep -vE '^(/usr/lib/swift$|@)' || true)"
 
 codesign --verify --strict --deep --verbose=2 "$app"
 signature="$(codesign --display --verbose=4 "$app" 2>&1)"
