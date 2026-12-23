@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="App/AppIcon.svg" width="112" alt="Listener's icon: a white L on ink with a blue cursor waiting after it">
+  <img src="docs/images/icon.png" width="112" alt="Listener's icon: both sides of a call as bars, yours above the line in cyan and theirs below it">
 </p>
 
 <h1 align="center">Listener</h1>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/main-window.png" width="900" alt="The main window: calls grouped by day, and a call's summary with its length, who spoke when, and your action items">
+  <img src="docs/images/main-window.png" width="900" alt="The main window: calls grouped by day, and a call's page with who spoke when, its length and cost, and what is yours to do">
 </p>
 
 Listener sits in your menu bar. Start a call and it transcribes you and everyone else
@@ -29,7 +29,7 @@ a video, or a recording, and it transcribes that too.
 
 ## On a call
 
-<img src="docs/images/floating-window.png" width="380" align="right" alt="The floating window during a call: a red recording chip with the time, the switch between the six answers, and a deep answer with a note for you">
+<img src="docs/images/floating-window.png" width="380" align="right" alt="The floating window during a call: the red recording light with the time, the six answers to ask for, and a deep answer with a note for you">
 
 - **Both sides, live.** Your microphone is "You" and the Mac's audio is "Them", through
   a Core Audio tap: no virtual audio driver to install.
@@ -122,7 +122,7 @@ tracked per call.
 ## Privacy
 
 - **Nothing is recorded until you press Start**, and while Listener listens a pulsing
-  red chip and a filled menu bar icon say so. The window can hide its contents from
+  red light and a filled menu bar icon say so. The window can hide its contents from
   screen sharing, and Settings can take Listener out of the Dock and the menu bar. The
   recording itself is never hidden from you: macOS shows its own orange microphone dot
   whenever Listener is listening.
@@ -215,7 +215,7 @@ scripts/build-app.sh         # release app bundle
 swift format lint --strict --recursive Sources Tests Package.swift Tools/SpeechBench/Sources Tools/SpeechBench/Package.swift
 swift format --in-place --recursive Sources Tests Package.swift Tools/SpeechBench/Sources Tools/SpeechBench/Package.swift
 scripts/generate-protos.sh   # regenerate the Speech-to-Text gRPC client
-python3 scripts/make-icon.py # redraw the app icon (needs rsvg-convert: brew install librsvg)
+python3 scripts/make-icon.py # redraw the app icon (needs Pillow: pip3 install pillow)
 ```
 
 Build release binaries with `scripts/build-app.sh` rather than `swift build -c release`.
@@ -238,8 +238,7 @@ Tests/                 swift-testing suites, including end-to-end runs on the fi
 Fixtures/              three invented broker calls (two channels plus script) for replay;
                        see Fixtures/README.md to regenerate them
 Protos/                trimmed Speech-to-Text v2 proto the gRPC client is generated from
-App/                   Info.plist, the fonts and the app icon, which scripts/make-icon.py
-                       draws
+App/                   Info.plist and the app icon, which scripts/make-icon.py draws
 ```
 
 [CI](.github/workflows/ci.yml) lints and runs the tests on Linux for every push, and on
@@ -253,9 +252,6 @@ by moondream, a post-training of NVIDIA's
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), both under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), run through
 [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0).
-
-The app is set in [Geist and Geist Mono](https://github.com/vercel/geist-font) by Vercel,
-under the [SIL Open Font License 1.1](App/Fonts/OFL.txt).
 
 ## Licence
 

@@ -119,6 +119,11 @@ final class CallsModel {
         return calls.filter { !$0.isEmpty || $0.id == live }
     }
 
+    /// There is nothing to list, so the page says how to get something.
+    var isEmpty: Bool {
+        listedCalls.isEmpty && (kind == .calls || imports.rows.isEmpty)
+    }
+
     /// The call types the saved calls used, most used first, for the filters.
     var callTypes: [String] {
         let counts = Dictionary(grouping: calls.compactMap(\.callType), by: { $0 }).mapValues(\.count)

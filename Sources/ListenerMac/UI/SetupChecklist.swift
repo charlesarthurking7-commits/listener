@@ -8,66 +8,41 @@ struct SetupChecklist: View {
 
     var body: some View {
         let progress = Readiness.progress(model.readiness)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Set up Listener")
-                    .heading(17)
-                    .accessibilityAddTraits(.isHeader)
-                Text("A few things before your first call. Nothing is recorded until you press Start.")
-                    .font(.geist(12.5))
-                    .lineSpacing(2)
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 5)
-                ProgressSegments(progress: progress)
-                    .padding(.top, 16)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Set up Listener")
+                .font(.display)
+                .accessibilityAddTraits(.isHeader)
+            Text("A few things before your first call. Nothing is recorded until you press Start.")
+                .font(.prose)
+                .lineSpacing(5)
+                .foregroundStyle(Theme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            HStack(spacing: 14) {
+                Meter(fraction: Double(progress.done) / Double(max(progress.total, 1)))
                 Text("\(progress.done) of \(progress.total) ready")
-                    .font(.geistMono(11))
+                    .font(.clock)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize()
+            }
+            .padding(.top, 24)
+            .padding(.bottom, 8)
+            .accessibilityElement(children: .combine)
+            ForEach(model.readiness) { item in
+                ChecklistRow(item: item, perform: model.perform)
+                Hairline()
+            }
+            HStack(spacing: 6) {
+                Text("Changed something?")
+                    .font(.detail)
                     .foregroundStyle(Theme.tertiaryText)
-                    .padding(.top, 7)
-                VStack(spacing: 0) {
-                    ForEach(Array(model.readiness.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 {
-                            Hairline()
-                        }
-                        ChecklistRow(item: item, perform: model.perform)
-                    }
-                }
-                .card()
-                .padding(.top, 14)
-                HStack {
-                    Text("Changed something?")
-                        .foregroundStyle(Theme.tertiaryText)
-                    Spacer()
-                    Button("Check Again", action: model.refreshReadiness)
-                        .buttonStyle(LinkButtonStyle())
-                        .accessibilityHint("Checks permissions, settings and the API key again")
-                }
-                .font(.geist(12))
-                .padding(.top, 14)
+                Button("Check again", action: model.refreshReadiness)
+                    .buttonStyle(LinkButtonStyle())
+                    .accessibilityHint("Checks permissions, settings and the API key again")
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 20)
-            .padding(.bottom, Theme.gutter)
+            .padding(.top, 16)
         }
-        .scrollIndicators(.automatic)
-    }
-}
-
-private struct ProgressSegments: View {
-    let progress: ReadinessProgress
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<progress.total, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(index < progress.done ? AnyShapeStyle(Theme.ready) : AnyShapeStyle(Theme.selection))
-                    .frame(height: 3)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Setup progress")
-        .accessibilityValue("\(progress.done) of \(progress.total) ready")
+        .frame(maxWidth: 600, alignment: .leading)
     }
 }
 
@@ -76,110 +51,103 @@ private struct ChecklistRow: View {
     let perform: @MainActor (ReadinessFix) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ReadinessIcon(status: item.status, size: 18)
-                .frame(width: 20, height: 20)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.geist(13, .medium))
-                Text(item.detail)
-                    .font(.geist(12))
-                    .lineSpacing(2)
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let fix = item.fix {
-                    FixControl(fix: fix, status: item.status, perform: perform)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                ReadinessIcon(status: item.status)
+                    .frame(width: 16)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title)
+                        .font(.rowStrong)
+                        .foregroundStyle(item.status == .ready ? Theme.secondaryText : Theme.text)
+                    Text(item.detail)
+                        .font(.detail)
+                        .lineSpacing(3)
+                        .foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let fix = item.fix, let title = fix.title {
+                    fixButton(title, fix)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if case .runInTerminal(let command)? = item.fix {
+                TerminalCommand(command: command) { perform(.runInTerminal(command)) }
+                    .padding(.leading, 28)
+            }
         }
-        .padding(12)
+        .padding(.vertical, 14)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(item.title): \(ReadinessIcon.statusName(item.status))")
     }
-}
 
-/// The way to fix an item. A command to run is shown in full with a Copy button, so it
-/// is clear what will be pasted into Terminal.
-private struct FixControl: View {
-    let fix: ReadinessFix
-    let status: ReadinessItem.Status
-    let perform: @MainActor (ReadinessFix) -> Void
-
-    var body: some View {
-        switch fix {
-        case .runInTerminal(let command):
-            HStack(spacing: 8) {
-                Text(command)
-                    .font(.geistMono(11))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    perform(fix)
-                } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
-                }
-                .buttonStyle(SoftButtonStyle(small: true))
-                .accessibilityLabel("Copy the command \(command)")
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 2)
-            .frame(height: 32)
-            .panel(Theme.well, radius: 8)
-            .padding(.top, 8)
-        case .openPrivacySettings, .editSettings:
-            if status == .blocking {
-                Button(title) { perform(fix) }
-                    .buttonStyle(FilledButtonStyle(small: true))
-                    .padding(.top, 8)
-            } else if status == .limited {
-                Button(title) { perform(fix) }
-                    .buttonStyle(SoftButtonStyle(small: true))
-                    .padding(.top, 8)
-            } else {
-                Button(title) { perform(fix) }
-                    .buttonStyle(LinkButtonStyle())
-                    .padding(.top, 6)
-            }
+    @ViewBuilder private func fixButton(_ title: String, _ fix: ReadinessFix) -> some View {
+        let button = Button(title) { perform(fix) }
+        switch item.status {
+        case .blocking: button.buttonStyle(MainButtonStyle(small: true))
+        case .limited: button.buttonStyle(QuietButtonStyle(small: true))
+        case .ready, .willAsk, .preparing: button.buttonStyle(LinkButtonStyle())
         }
     }
+}
 
-    private var title: String {
-        switch fix {
+extension ReadinessFix {
+    /// Nil for a command, which is shown in full with a button of its own.
+    fileprivate var title: String? {
+        switch self {
         case .openPrivacySettings: "Open System Settings"
         case .editSettings: "Open settings.json"
-        case .runInTerminal: "Copy"
+        case .runInTerminal: nil
         }
     }
 }
 
-struct ReadinessIcon: View {
+/// A command shown in full, so it is clear what will be pasted into Terminal.
+private struct TerminalCommand: View {
+    let command: String
+    let copy: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(command)
+                .font(.code)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            CopyButton(title: "Copy", copy: copy)
+                .accessibilityHint("Copies \(command)")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 5)
+        .frame(height: 36)
+        .field(radius: 10)
+    }
+}
+
+private struct ReadinessIcon: View {
     let status: ReadinessItem.Status
-    let size: CGFloat
 
     var body: some View {
         Group {
             switch status {
             case .ready:
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.white, Theme.ready)
+                Image(systemName: "checkmark")
+                    .foregroundStyle(Theme.secondaryText)
             case .willAsk:
                 Image(systemName: "circle.dashed")
                     .foregroundStyle(Theme.tertiaryText)
             case .preparing:
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(.mini)
             case .limited:
-                Image(systemName: "exclamationmark.circle.fill")
-                    .foregroundStyle(.white, Theme.amber)
+                Image(systemName: "circle.lefthalf.filled")
+                    .foregroundStyle(Theme.warning)
             case .blocking:
-                Image(systemName: "exclamationmark.circle.fill")
-                    .foregroundStyle(.white, Theme.danger)
+                Image(systemName: "circle")
+                    .foregroundStyle(Theme.warning)
             }
         }
-        .font(.system(size: size))
+        .font(.system(size: 12, weight: .semibold))
         .accessibilityHidden(true)
     }
 
@@ -190,114 +158,6 @@ struct ReadinessIcon: View {
         case .preparing: "getting ready"
         case .limited: "works with limits"
         case .blocking: "needs fixing before a call"
-        }
-    }
-}
-
-/// Centred placeholder for the body of the window while there is no transcript.
-struct EmptyStateView: View {
-    let title: String
-    let message: String
-    let model: CallModel
-    var showsHearing = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Hero(title: title, message: message)
-            if showsHearing, let hearing = model.hearing {
-                HearingChips(hearing: hearing)
-                    .padding(.top, 16)
-            }
-            ShortcutTable(model: model, actions: [.quickAnswer, .deepAnswer, .plan, .screenAnswer, .recap])
-                .padding(.top, 22)
-        }
-        .padding(.horizontal, 32)
-        .padding(.bottom, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct Hero: View {
-    let title: String
-    let message: String
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "waveform")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Theme.tertiaryText)
-                .frame(width: 40, height: 40)
-                .card(radius: 9)
-                .padding(.bottom, 14)
-                .accessibilityHidden(true)
-            Text(title)
-                .heading(15)
-                .accessibilityAddTraits(.isHeader)
-            Text(message)
-                .font(.geist(12.5))
-                .lineSpacing(2)
-                .foregroundStyle(Theme.secondaryText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 5)
-        }
-    }
-}
-
-/// Which channels hear speech right now, so a silent "Them" shows before anyone
-/// wonders why the transcript is empty.
-private struct HearingChips: View {
-    let hearing: Set<Speaker>
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Speaker.allCases, id: \.self) { speaker in
-                let active = hearing.contains(speaker)
-                Label(speaker.spokenName, systemImage: "waveform")
-                    .labelStyle(CompactLabelStyle(spacing: 5))
-                    .font(.geist(12, .medium))
-                    .foregroundStyle(active ? AnyShapeStyle(speaker.tint) : AnyShapeStyle(Theme.tertiaryText))
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(
-                        active ? AnyShapeStyle(speaker.tint.opacity(0.12)) : AnyShapeStyle(Theme.hover),
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
-                    .accessibilityLabel("\(speaker.spokenName): \(active ? "hearing speech" : "quiet")")
-            }
-        }
-    }
-}
-
-private struct ShortcutTable: View {
-    let model: CallModel
-    let actions: [HotkeyAction]
-
-    var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
-            ForEach(actions, id: \.self) { action in
-                if let hotkey = model.activeHotkeys[action] {
-                    GridRow {
-                        Text(label(action))
-                            .font(.geist(12))
-                            .foregroundStyle(Theme.secondaryText)
-                            .gridColumnAlignment(.trailing)
-                        HotkeyKeycaps(hotkey: hotkey, large: true)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(label(action)): \(hotkey.spokenName)")
-                }
-            }
-        }
-    }
-
-    private func label(_ action: HotkeyAction) -> String {
-        switch action {
-        case .toggleListening: "Start or stop"
-        case .toggleWindow: "Show or hide"
-        case .quickAnswer, .deepAnswer, .plan, .newPlan, .keepPage, .solution, .screenAnswer, .recap,
-            .previousAnswer, .nextAnswer:
-            action.title
         }
     }
 }

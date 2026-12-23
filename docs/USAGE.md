@@ -13,8 +13,8 @@ summary when you stop.
    scripts/run.sh
    ```
 
-   This builds `build/Listener.app`, signs it and opens it. Its icon, an L with a cursor
-   after it, appears in the menu bar, and until Listener is set up its main window opens
+   This builds `build/Listener.app`, signs it and opens it. Its icon, two rows of
+   bars back to back, appears in the menu bar, and until Listener is set up its main window opens
    on a setup checklist. After that nothing opens at launch: the floating window comes up
    when a call starts, on the right of your second display, or in the top right corner if
    you have one display.
@@ -108,19 +108,20 @@ It is a slim bar, sized to what it shows:
   button that opens the main window and the one that hides this window. While setup is
   unfinished, **Finish setting up** takes the call type's place and opens the checklist.
 - **During a call** it comes up by itself, however the call was started (the hotkey, the
-  menu bar or the main window): a red chip with a pulsing dot and the call's time, a
-  **Quick**, **Deep** and **Recap** switch that also shows which answer is on screen, the
-  transcript button, **Stop** (the red square) and the button that hides the window.
-- **After Stop** it says "Call saved" with the call's length, and **Open Call** opens the
+  menu bar or the main window). Its first line has a pulsing red light with the call's
+  time, small bars that move while someone is heard (you above the line, them below it),
+  the transcript button, the button that hides the window and **Stop**, the red square.
+  Its second line has the six answers to ask for, with the one on screen picked out.
+- **After Stop** it says "Call saved" with the call's length, and **Open call** opens the
   call in the main window, where its summary appears once written, a minute or so later.
   The bar hides itself after 10 seconds, and stays while the pointer is over it.
 
 Under the bar during a call:
 
-- **Answer card.** Appears when you press an answer hotkey: a badge for the kind of
-  answer (**Quick**, **Deep**, **Recap**, **Plan**, **Solution** or **Screen**), the
-  model, the time from the hotkey to the first word, a copy button and a close button.
-  A new answer takes the card's place, and the arrows beside the copy button, or
+- **The answer.** Appears when you press an answer hotkey, under a line with its kind
+  (**Quick**, **Deep**, **Recap**, **Plan**, **Solution** or **Screen**), the time from
+  the hotkey to the first word, the model, a copy button and a close button.
+  A new answer takes its place, and the arrows beside the copy button, or
   Control-Option-[ and Control-Option-], step back and forward through the call's
   answers, so the one it replaced is never lost. When nothing has been asked of you, an answer starts with a note
   saying so and what is being discussed, then helps with it: it answers the question
@@ -133,28 +134,29 @@ Under the bar during a call:
   **Recap** reads the whole call so far, not just the recent part, and gives the gist,
   the main points, anything asked of you that is still open, and anything agreed. A
   placeholder shimmers until the first word arrives; words then appear as they stream,
-  without moving. Lists, **bold** and code are formatted, with a block of code on a tile
-  of its own, and notes in square brackets, which are for you and not to be said, are
-  shown apart under "For you". Copy takes the words to say, or the code alone when the
+  without moving. Lists, **bold** and code are formatted, with a block of code set apart,
+  and notes in square brackets, which are for you and not to be said, are smaller,
+  beside a rule, and start "For you". Copy takes the words to say, or the code alone when the
   answer has any, ready to paste into an editor; the notes are never copied. A failed
-  answer offers **Try Again**. Closing a card that is still streaming cancels it, and the
-  window shrinks back after.
-- **Banners.** Warnings during the call, such as a silent channel or a capture restart.
+  answer offers **Try again**. Closing an answer that is still streaming cancels it, and
+  the window shrinks back after.
+- **Notes.** Warnings during the call, such as a silent channel or a capture restart, and
+  the pages kept for the next plan. They go under the answer, so they never move it.
 
 The transcript is always recorded and saved, and answers, recaps and the summary use it.
 The transcript button shows it in a full window for the call, which you can resize from
 any edge:
 
-- **Transcript.** Turns are grouped by speaker under "You" or "Them" (in amber)
-  with the time they started. Text still being recognised is dimmed until it settles.
+- **Transcript.** Turns are grouped by speaker under "You" (in cyan) or "Them", with the
+  time they started. Text still being recognised is dimmed until it settles.
   Short fillers that speech recognition makes up in near silence ("Yeah.", "Okay.") are
   dropped when Listener heard no speech under them. The transcript follows the newest
   line; scroll up to read back and it stays where you are, with a **Jump to latest**
   button to return.
 
-The window follows Light and Dark Mode, and is set in Geist. With Reduce Motion on, the
-dot and the answer placeholder stay still and cards appear without sliding; with Reduce
-Transparency the background is solid.
+The window follows Light and Dark Mode. With Reduce Motion on, the light, the bars and the
+answer placeholder stay still and answers appear without sliding; with Reduce Transparency
+the background is solid; with Increase Contrast lines and small text are stronger.
 
 ### Window options
 
@@ -199,7 +201,7 @@ still shows while Listener listens.
 
 ## The main window
 
-**Open Listener** in the menu bar menu, the sidebar button in the floating window, or
+**Open Listener** in the menu bar menu, the window button in the floating window, or
 opening the app again from Finder or the Dock shows it. While it is open Listener is in
 the Dock and the app switcher; close it and Listener goes back to the menu bar. **Show
 Listener in the Dock**, in Settings under General, changes that: **Always** keeps it in
@@ -209,33 +211,33 @@ screen and is not in the app switcher, so its menu bar icon, or opening it again
 way back to the window; its keyboard shortcuts still work. The window has six sections,
 also under View with Command-1 to Command-6.
 
-**Start call** at the top of the sidebar does what Start does and brings up the floating
-window, where a call is run from: it stays on top of the call app. The line under it
-picks the call type the next call uses. During a call it becomes **Stop call**, with
-the six answers under it, and the call is at the top of Calls as **Live**, with its
-answer and transcript as they come. Notices about the app, such as a hotkey another app
-has taken or a summary that is ready, show near the bottom of the sidebar, and under them
-what Listener has cost this month and whether it is ready to listen. The cost is one
-figure for everything; click it for what it went on: calls, recordings and dictation.
+**Start call**, at the top right in every section, does what Start does and brings up the
+floating window, where a call is run from: it stays on top of the call app. The menu
+beside it picks the call type the next call uses. During a call the time and **Stop** take
+their place, and the call is at the top of Calls as **This call**, with the six answers to
+ask for, the latest one and the transcript as they come. Notices about the app, such as a
+hotkey another app has taken or a summary that is ready, show near the bottom of the
+sidebar, and under them what Listener has cost this month. The cost is one figure for
+everything; click it for what it went on: calls, recordings and dictation.
 
 - **Calls.** Every saved call, newest first, by day, leaving out calls where nothing was
   said. Each is titled by its summary (older calls by their type and date), with its
   type, time, length and how many of your action items are still to do. Search finds
   words in titles, summaries and transcripts, with every word of the search somewhere in
-  the call, and shows the line that matched. A call's page starts with how long each side
-  spoke, its turns, length and cost, and a bar of who spoke when with a mark wherever an
-  answer was asked for, then has three tabs:
+  the call, and shows the line that matched. A call's page starts with a picture of who
+  spoke when, you above the line in cyan and them below it, with a mark wherever an answer
+  was asked for. Under it are the call's length, how much of the talking each side did,
+  the answers and the cost, then three tabs:
   - **Summary**: what the call was about, your action items and, under Waiting on
     others, everyone else's (tick them off; the tick is saved in `summary.md`), what was
-    decided and what is still open, and the follow-up email with a Copy button. An item
+    decided and what is still open, and the follow-up email, which **Copy email** takes. An item
     shared with you, or with no owner, counts as yours. A call without a summary can
     have one written there.
   - **Transcript**: every turn, with each suggested answer placed where you asked for it.
   - **Answers**: each answer with its model, speed and cost, and a Copy button.
-  The folder button shows the call in Finder; the menu next to it opens `summary.md`, the
-  sessions folder, or moves the call to the Bin. While setup needs a look, the page
-  shows the setup checklist until you pick a call, and **Setup needs a look** in the
-  sidebar brings it back.
+  The menu beside the title shows the call in Finder, opens `summary.md` or the sessions
+  folder, or moves the call to the Bin. While setup needs a look, the page shows the setup
+  checklist until you pick a call, and **Setup needs a look** in the sidebar brings it back.
 - **Recordings.** Videos and recordings you gave Listener to transcribe, kept apart from
   your calls (see [Recordings](#recordings)): a list like the calls', with the same
   search, and each one's summary and timed transcript.
@@ -251,7 +253,7 @@ figure for everything; click it for what it went on: calls, recordings and dicta
   of dictations; your speed in words a minute (from fn fn to fn, pauses included) next
   to typing at 40; the time that saves; the apps your words went into; and your streak,
   the working days in a row you've dictated on (a weekend without dictation doesn't
-  break it), with a square for each day of the last few months. Hover a day to see its
+  break it), with a bar for each day of the last few months. Hover a day to see its
   words. Under them, the last 30 days of calls: how many, how long, the answers asked
   for and your to-dos still open. Dictation's counts are kept per day in
   `dictation-stats.json`, with each app's share and what tidying cost; never the words.
@@ -264,7 +266,7 @@ figure for everything; click it for what it went on: calls, recordings and dicta
 ## Call types
 
 A call type says what kind of call is next and what Claude should know about it.
-Everything in it goes with every answer, recap and summary of the call. Pick one under
+Everything in it goes with every answer, recap and summary of the call. Pick one beside
 **Start call** in the main window, in the floating window's bar, or under Call Type in
 the menu bar, and set each up on the main window's **Call types** page.
 
@@ -341,7 +343,7 @@ live coding round, or something someone is sharing.
 
 | Press | What you get |
 | --- | --- |
-| Control-Option-P, or **Plan** | What the task on the screen asks for, in plain words you can say back to show you understood it, then how to go about it: numbered steps, what to check, and a question to ask. Then the solution starts on its own. Once the call has a plan, the same press brings it back to the card. |
+| Control-Option-P, or **Plan** | What the task on the screen asks for, in plain words you can say back to show you understood it, then how to go about it: numbered steps, what to check, and a question to ask. Then the solution starts on its own. Once the call has a plan, the same press brings it back. |
 | Control-Option-Shift-P | A new plan and solution, for a new task. |
 | Control-Option-K | Nothing yet: the screen as it is now is kept for the next plan, and the window counts the pages kept. |
 | Control-Option-Shift-D, or **Solution** | The solution written again, for when the approach has changed since the plan. |
@@ -349,8 +351,8 @@ live coding round, or something someone is sharing.
 
 - **The plan comes first and the solution follows.** When the plan is written, the
   solution starts by itself from the same picture and keeps to the plan's steps. It is
-  written in the background: the plan stays on the card, the card says "Writing the
-  solution…" then "Solution ready", and other answers can be asked for meanwhile
+  written in the background: the plan stays on screen, a line under it says "Writing the
+  solution" then "The solution is ready", and other answers can be asked for meanwhile
   without stopping it. Press **Show**, or step to it with Control-Option-].
 - **Other answers don't stop a plan either.** Ask for one while the plan is being written
   and the plan carries on behind it, with its solution to follow. Press Plan to bring it
@@ -363,8 +365,8 @@ live coding round, or something someone is sharing.
   names each bug with its line and the fix. A correct step done another way is left alone.
 - **Anything that stops the code running comes first**, such as stray text pasted in
   with it, before any word about whether the code does the task.
-- **A call keeps its plan.** Pressing Plan again, or Control-Option-P, puts the plan back
-  on the card and asks for nothing: a plan made later would see only what is on the
+- **A call keeps its plan.** Pressing Plan again, or Control-Option-P, brings the plan back
+  and asks for nothing: a plan made later would see only what is on the
   screen by then, which may no longer be the task.
 - **A plan needs its picture.** If the screen cannot be pictured, the plan fails and says
   why, and the next press of Plan asks again. A question or a solution goes without the
@@ -489,12 +491,11 @@ microphone level while it listens, then ripples while it works.
   Listener doesn't wait for the stop to ask. Each time you pause it works out what you
   have said so far and sends that to be tidied, and drops it if you carry on. When you
   stop with nothing but quiet since, the text tidied at your last pause is typed as soon
-  as it is ready. Pressing
-  fn half a second after your last word, the text arrives about 1.1 s later, against
-  1.4 s with this off; 0.8 s after, about 1.0 s against 1.6 s; a second and a half
-  after, about a quarter of a second against 1.6 s. (Measured with Sonnet 5.5; Sonnet 5.6
-  tidies in about two thirds of the time.) If you said more, or the cursor moved, the
-  words are tidied from scratch, so what is typed is never based on less
+  as it is ready. Pressing fn half a second after your last word, the text arrives about
+  1.1 s later, against 1.4 s with this off; 0.8 s after, about 1.0 s against 1.6 s; a
+  second and a half after, about a quarter of a second against 1.6 s. (Measured with
+  Sonnet 5.5; Sonnet 5.6 tidies in about two thirds of the time.) If you said more, or the
+  cursor moved, the words are tidied from scratch, so what is typed is never based on less
   than everything you said. The pause before the press is time already being used, so
   there is no need to rush it. A dictation thrown away with Escape may already have had
   its words up to the last pause sent to Claude. `dictation.tidyAhead` turns this off;
