@@ -12,7 +12,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private static let defaultSize = NSSize(width: 1200, height: 760)
 
     let model: MainWindowModel
-    private let window: NSWindow
+    let window: NSWindow
     private var focusReturn: Task<Void, Never>?
 
     init(model: MainWindowModel) {

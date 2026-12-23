@@ -41,8 +41,22 @@ jobs:
       - name: Test
         run: swift test
       - name: Bundle
+        id: bundle
+        if: ${{ !cancelled() }}
         run: scripts/build-app.sh
+      - name: Render every screen
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && hashFiles('Sources/ListenerApp/SnapshotCommand.swift') != '' }}
+        timeout-minutes: 5
+        run: build/Listener.app/Contents/MacOS/listener snapshot build/screens
+      - name: Upload the screens
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' && hashFiles('Sources/ListenerApp/SnapshotCommand.swift') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: build/screens/*.png
+          if-no-files-found: error
       - name: Smoke test
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: |
           build/Listener.app/Contents/MacOS/listener replay Fixtures/delayed-executions/me.wav \
             Fixtures/delayed-executions/them.wav --script Fixtures/delayed-executions/script.json --speed 8
