@@ -4,6 +4,17 @@ import Testing
 
 @testable import ListenerCore
 
+extension DictationTidier {
+    /// A tidier with time to spare, so a test on a busy machine never runs out of it.
+    fileprivate static func unhurried(
+        _ model: (any LanguageModelProvider)?, _ settings: DictationSettings = DictationSettings(), aboutMe: String = ""
+    ) -> DictationTidier {
+        var tidier = DictationTidier(model: model, settings: settings, aboutMe: aboutMe)
+        tidier.shortestLimit = .seconds(60)
+        return tidier
+    }
+}
+
 struct DictationTidierTests {
     private let outlook = DictationTarget(
         appName: "Microsoft Outlook", bundleID: "com.microsoft.Outlook", windowTitle: "Re: FIX drops")
@@ -14,7 +25,7 @@ struct DictationTidierTests {
         var settings = DictationSettings()
         settings.tidy = tidy
         settings.vocabulary = vocabulary
-        return DictationTidier(model: model, settings: settings, aboutMe: "I'm Charlie.")
+        return .unhurried(model, settings, aboutMe: "I'm Charlie.")
     }
 
     @Test func typesWhatTheModelWrote() async {
@@ -131,8 +142,8 @@ struct DictationTidierTests {
 
     @Test func theTimeLimitGrowsWithTheDictation() {
         #expect(
-            DictationTidier.timeLimit(for: "one two")
-                < DictationTidier.timeLimit(for: String(repeating: "word ", count: 300)))
+            tidier(nil).timeLimit(for: "one two")
+                < tidier(nil).timeLimit(for: String(repeating: "word ", count: 300)))
     }
 
     @Test func aRequestThatHangsIsWorthSendingAgain() {
@@ -170,7 +181,7 @@ struct TidyAheadTests {
     private let usage = TokenUsage(inputTokens: 900, outputTokens: 4)
 
     private func ahead(_ model: ScriptedLanguageModel) -> TidyAhead {
-        TidyAhead(tidier: DictationTidier(model: model, settings: DictationSettings(), aboutMe: ""))
+        TidyAhead(tidier: .unhurried(model))
     }
 
     /// A model that answers the first word at once and then takes its time, so a request
@@ -300,8 +311,7 @@ struct TidyAheadTests {
         }
         let ahead = ahead(model)
         await ahead.paused(heard: "hello there", target: outlook)
-        // Heard a minute from now, so that a busy machine can't use up the time there is.
-        let tidied = await ahead.tidied("hello there", for: outlook, heardAt: ContinuousClock.now + .seconds(60))
+        let tidied = await ahead.tidied("hello there", for: outlook)
         #expect(tidied.outcome == .failed)
         #expect(tidied.result.text == "Hello there.")
         #expect(tidied.result.problem == nil)
@@ -312,7 +322,7 @@ struct TidyAheadTests {
         let model = ScriptedLanguageModel { _ in throw Offline() }
         let ahead = ahead(model)
         await ahead.paused(heard: "hello there", target: outlook)
-        let tidied = await ahead.tidied("hello there", for: outlook, heardAt: ContinuousClock.now - .seconds(60))
+        let tidied = await ahead.tidied("hello there", for: outlook, heardAt: ContinuousClock.now - .seconds(300))
         #expect(tidied.outcome == .failed)
         #expect(tidied.result.text == "hello there")
         #expect(tidied.result.problem == DictationTidierError.tooSlow.description)

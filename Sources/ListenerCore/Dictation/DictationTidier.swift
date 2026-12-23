@@ -74,6 +74,8 @@ public struct DictationTidier: Sendable {
     public var aboutMe: String
     /// Words learned from the speaker's corrections, from `LearnedDictionary.promptTerms`.
     public var learned: [String]
+    /// The time the shortest dictation is given. Longer ones get more.
+    var shortestLimit = Duration.seconds(4)
 
     public init(
         model: (any LanguageModelProvider)?, settings: DictationSettings, aboutMe: String, learned: [String] = []
@@ -85,7 +87,7 @@ public struct DictationTidier: Sendable {
     }
 
     public func tidy(_ heard: String, for target: DictationTarget) async -> Result {
-        await tidy(heard, for: target, within: Self.timeLimit(for: heard))
+        await tidy(heard, for: target, within: timeLimit(for: heard))
     }
 
     func tidy(_ heard: String, for target: DictationTarget, within limit: Duration) async -> Result {
@@ -137,8 +139,8 @@ public struct DictationTidier: Sendable {
     }
 
     /// Long enough for the model to write the whole thing out again, at its slowest.
-    static func timeLimit(for heard: String) -> Duration {
-        .seconds(4) + .milliseconds(30 * wordCount(heard))
+    func timeLimit(for heard: String) -> Duration {
+        shortestLimit + .milliseconds(30 * Self.wordCount(heard))
     }
 
     /// The text to type from the model's reply, or nil when the reply cannot be a tidied

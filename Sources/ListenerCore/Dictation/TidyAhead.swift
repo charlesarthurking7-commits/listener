@@ -109,7 +109,7 @@ public actor TidyAhead {
         } else {
             abandon()
             // An early try that failed after the stop has used some of the time a tidy gets.
-            let timeLeft = DictationTidier.timeLimit(for: words) - (ContinuousClock.now - heardAt)
+            let timeLeft = tidier.timeLimit(for: words) - (ContinuousClock.now - heardAt)
             typed = await tidier.tidy(words, for: target, within: timeLeft)
         }
         for task in abandoned {
