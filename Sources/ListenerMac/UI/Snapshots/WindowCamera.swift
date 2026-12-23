@@ -20,12 +20,11 @@ import AppKit
         }
 
         /// Whether a part of a picture, in pixels from its top left, came out with nothing on
-        /// it: one flat colour, or see-through anywhere.
+        /// it: one flat colour, or see-through anywhere. A menu's material is not quite solid.
         static func isEmpty(_ picture: CGImage, in area: CGRect) -> Bool {
             guard let part = picture.cropping(to: area), let sRGB = CGColorSpace(name: CGColorSpace.sRGB) else {
                 return true
             }
-            let opaque: UInt32 = 0xFF00_0000
             var pixels = [UInt32](repeating: 0, count: part.width * part.height)
             pixels.withUnsafeMutableBytes { buffer in
                 let context = CGContext(
@@ -33,7 +32,7 @@ import AppKit
                     bytesPerRow: part.width * 4, space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
                 context?.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
             }
-            return pixels.allSatisfy { $0 == pixels[0] } || pixels.contains { $0 & opaque != opaque }
+            return pixels.allSatisfy { $0 == pixels[0] } || pixels.contains { $0 >> 24 < 128 }
         }
 
         /// The SDK marks this function as gone in favour of ScreenCaptureKit, which needs
