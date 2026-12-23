@@ -12,3 +12,5 @@ The first release.
 - **Dictation** in any app: press fn twice and speak. Recognised on the Mac, tidied by Claude.
 - **Recordings**: paste a link to a video or drop in a file for a timed transcript and notes.
 - **Insights**: how much you dictate, how fast, and the time it saves over typing.
+- **A picture of every call**: who spoke when, you above the line and them below it, with a mark where each answer was asked for. The same bars show who is being heard during a call.
+- **Light and dark**, with stronger lines and text for Increase Contrast and less movement for Reduce Motion.

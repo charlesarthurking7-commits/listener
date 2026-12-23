@@ -34,6 +34,11 @@ struct SettingsView: View {
                 case .apiKey: KeyPage(model: model)
                 }
             }
+            Text("Listener \(AppVersion.text)")
+                .font(.small)
+                .foregroundStyle(Theme.tertiaryText)
+                .textSelection(.enabled)
+                .padding(.top, 48)
         }
         .onDisappear(perform: model.saveContext)
     }
