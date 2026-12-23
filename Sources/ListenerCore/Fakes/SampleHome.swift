@@ -22,8 +22,7 @@ public struct SampleHome {
         }
         try writeCallTypes()
         try Self.settingsFile.write(to: paths.settingsFile, atomically: true, encoding: .utf8)
-        try LearnedDictionary(entries: Self.words).text.write(
-            to: paths.dictionaryFile, atomically: true, encoding: .utf8)
+        try LearnedDictionary(entries: Self.words).save(to: paths.dictionaryFile)
         try dictationStats().save(to: paths.dictationStatsFile)
     }
 

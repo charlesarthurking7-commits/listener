@@ -28,3 +28,4 @@ The first release.
 - The floating window comes back when the display it was on is unplugged, and a long answer low on the screen scrolls instead of running off the bottom.
 - New shortcuts and the floating window's opacity apply at once, also during a call.
 - What you typed just before quitting is saved.
+- A character in dictionary.txt that is not UTF-8 no longer loses the other words when one is added.

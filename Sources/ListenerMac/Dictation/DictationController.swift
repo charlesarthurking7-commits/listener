@@ -373,16 +373,12 @@ final class DictationController {
     }
 
     private func loadDictionary() -> LearnedDictionary {
-        let text = (try? String(contentsOf: environment.paths.dictionaryFile, encoding: .utf8)) ?? ""
-        return LearnedDictionary(text: text)
+        LearnedDictionary.load(from: environment.paths.dictionaryFile)
     }
 
     private func saveDictionary() {
-        let file = environment.paths.dictionaryFile
         do {
-            try FileManager.default.createDirectory(
-                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try dictionary.text.write(to: file, atomically: true, encoding: .utf8)
+            try dictionary.save(to: environment.paths.dictionaryFile)
         } catch {
             Log.dictation.error("Could not save the dictionary: \(ErrorText.describe(error), privacy: .public)")
         }

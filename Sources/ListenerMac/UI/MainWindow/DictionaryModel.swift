@@ -77,7 +77,7 @@ final class DictionaryModel {
 
     /// Adds a word to spell exactly as typed. Several, separated by commas, are fine.
     func add(_ text: String) {
-        var dictionary = load()
+        var dictionary = LearnedDictionary.load(from: file)
         var added = false
         for term in text.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !term.isEmpty {
             added = dictionary.add(term) || added
@@ -92,7 +92,7 @@ final class DictionaryModel {
     func remove(_ word: Word) {
         switch word.source {
         case .learned, .added:
-            var dictionary = load()
+            var dictionary = LearnedDictionary.load(from: file)
             dictionary.forget(word.term)
             save(dictionary)
         case .settings:
@@ -106,7 +106,7 @@ final class DictionaryModel {
     }
 
     private func read() {
-        let learned = load().entries.map { entry in
+        let learned = LearnedDictionary.load(from: file).entries.map { entry in
             Word(term: entry.term, heardAs: entry.heardAs, source: entry.heardAs.isEmpty ? .added : .learned)
         }
         let known = Set(learned.map(\.term))
@@ -117,15 +117,9 @@ final class DictionaryModel {
         words = learned.reversed() + vocabulary
     }
 
-    private func load() -> LearnedDictionary {
-        LearnedDictionary(text: (try? String(contentsOf: file, encoding: .utf8)) ?? "")
-    }
-
     private func save(_ dictionary: LearnedDictionary) {
         do {
-            try FileManager.default.createDirectory(
-                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try dictionary.text.write(to: file, atomically: true, encoding: .utf8)
+            try dictionary.save(to: file)
             message = nil
         } catch {
             message = "Could not save the dictionary: \(ErrorText.describe(error))"

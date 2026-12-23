@@ -1,3 +1,5 @@
+import Foundation
+
 /// The words dictation has learned from corrections, kept in dictionary.txt as one term
 /// per line with what it was heard as:
 ///
@@ -47,6 +49,16 @@ public struct LearnedDictionary: Sendable, Equatable {
                 add(Entry(term: line))
             }
         }
+    }
+
+    /// The words in `file`, none when there is no file yet.
+    public static func load(from file: URL) -> LearnedDictionary {
+        LearnedDictionary(text: (try? CallTypeLibrary.readPlainText(file)) ?? "")
+    }
+
+    public func save(to file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
     }
 
     public var text: String {

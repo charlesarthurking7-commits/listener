@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import ListenerCore
@@ -106,6 +107,24 @@ struct LearnedDictionaryTests {
         #expect(LearnedDictionary(text: dictionary.text) == dictionary)
         #expect(dictionary.text.hasPrefix("# Words Listener's dictation learned"))
         #expect(dictionary.text.hasSuffix("MT5\n"))
+    }
+
+    /// The next word saved would otherwise be the only one left.
+    @Test func aByteThatIsNotUTF8DoesNotLoseTheOtherWords() throws {
+        let folder = try temporaryDirectory("dictionary")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("dictionary.txt")
+        #expect(LearnedDictionary.load(from: file) == LearnedDictionary())
+
+        try Data("Kestrelmoor\nCaf\u{E9}\nShivani\n".unicodeScalars.map { UInt8($0.value) }).write(to: file)
+        var dictionary = LearnedDictionary.load(from: file)
+        dictionary.add("Fenwick")
+        try dictionary.save(to: file)
+
+        let saved = LearnedDictionary.load(from: file)
+        #expect(saved.contains("Kestrelmoor"))
+        #expect(saved.contains("Shivani"))
+        #expect(saved.contains("Fenwick"))
     }
 
     @Test func learningAddsNewWordsAndNewMishearings() {
