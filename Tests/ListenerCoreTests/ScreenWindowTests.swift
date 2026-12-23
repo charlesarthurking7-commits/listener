@@ -3,6 +3,10 @@ import Testing
 
 @testable import ListenerCore
 
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+
 struct ScreenWindowTests {
     private let browser: Int32 = 501
     private let editor: Int32 = 502

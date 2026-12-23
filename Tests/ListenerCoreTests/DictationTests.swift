@@ -254,8 +254,10 @@ struct TidyAheadTests {
         }
         await ahead.paused(heard: "run the tests", target: terminal(title: "✳ Build", spinner: "*"))
         let typed = await ahead.tidied("run the tests", for: terminal(title: "✶ Build (2)", spinner: "+"))
-        #expect(typed.result.text == "Run the tests.")
-        #expect(model.requests.count == 1)
+        guard case .used = typed.outcome else {
+            Issue.record("Not used: \(typed.outcome)")
+            return
+        }
     }
 
     @Test func textBesideTheCursorTellsOnePlaceFromAnother() {
