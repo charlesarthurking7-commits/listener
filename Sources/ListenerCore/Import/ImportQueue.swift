@@ -71,9 +71,14 @@ public struct ImportQueue: Sendable, Equatable {
         }
     }
 
-    /// The running import goes back to waiting, to start again from the beginning.
+    /// The running import goes back to waiting, to start again from the beginning. One whose
+    /// transcript was saved meanwhile leaves instead: running it again would save a second copy.
     public mutating func requeue(_ id: Int) {
         guard let index = items.firstIndex(where: { $0.id == id }), case .running = items[index].state else {
+            return
+        }
+        guard !items[index].isSaved else {
+            items.remove(at: index)
             return
         }
         items[index].state = .waiting

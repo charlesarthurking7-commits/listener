@@ -119,6 +119,22 @@ struct LearnedDictionaryTests {
         #expect(dictionary.entries.isEmpty)
     }
 
+    @Test func takingACorrectionBackKeepsAWordThatWasKnownBefore() {
+        let known = [
+            LearnedDictionary.Entry(term: "Shivani", heardAs: ["Shavani"]), LearnedDictionary.Entry(term: "MT5"),
+        ]
+        var dictionary = LearnedDictionary(entries: known)
+        for correction in [
+            CorrectionFinder.Correction(heard: "Shivanee", term: "Shivani"), .init(heard: "empty five", term: "MT5"),
+            .init(heard: "kestrel moore", term: "Kestrelmoor"),
+        ] {
+            let wasKnown = dictionary.contains(correction.term)
+            dictionary.learn(correction)
+            dictionary.unlearn(correction, wasKnown: wasKnown)
+        }
+        #expect(dictionary.entries == known)
+    }
+
     @Test func wordsCanBeAddedByHand() {
         var dictionary = LearnedDictionary(entries: [.init(term: "Shivani", heardAs: ["Shavani"])])
         let added = dictionary.add("  Kestrelmoor \n")

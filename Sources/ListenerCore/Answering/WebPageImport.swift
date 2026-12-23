@@ -23,6 +23,7 @@ public struct WebPageText: Sendable, Equatable {
         var body = Self.replacing(Self.hiddenPattern, in: html, with: " ")
         body = Self.replacing(Self.listItemPattern, in: body, with: "\n- ")
         body = Self.replacing(Self.blockPattern, in: body, with: "\n")
+        body = Self.replacing(Self.cellPattern, in: body, with: " ")
         body = Self.replacing(Self.tagPattern, in: body, with: "")
         text = Self.tidy(Self.decodingEntities(body))
     }
@@ -36,6 +37,7 @@ public struct WebPageText: Sendable, Equatable {
     private static let blockPattern = pattern(
         "</?(p|div|br|h[1-6]|ul|ol|tr|table|section|article|header|footer|main|aside|nav|blockquote|pre|dl|dt|dd"
             + "|form|hr)\\b[^>]*>")
+    private static let cellPattern = pattern("</t[dh]\\s*>")
     private static let tagPattern = pattern("<[^>]+>")
     private static let entityPattern = pattern("&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
 

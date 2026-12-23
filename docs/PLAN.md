@@ -97,11 +97,13 @@ Two design choices protect the budget:
 - An answer whose request has had no response after 2.5 s is sent a second time
   alongside the first, and whichever responds first is used. Responses normally start
   within a second: of 84 answers on real calls, the only two slower than 2.1 s waited
-  8 s each, 20 seconds apart on 9 November 2026. Only answers do this, since a summary
-  has nobody watching for it, and not an answer with pictures: megabytes take that long
-  to send, and a second copy would only share the line with the first. The single retry
-  after 10 s of silence stays, counted from when the request would have been sent at
-  2 Mbit/s, so a plan with kept pages is not given up on while it is still going out.
+  8 s each, 20 seconds apart on 9 November 2026. A second request the API turns away is
+  ignored, and the first is waited for. Tidying a dictation does the same; a summary
+  doesn't, since nobody is watching for it, nor does an answer with pictures: megabytes
+  take that long to send, and a second copy would only share the line with the first.
+  The single retry after 10 s of silence stays, counted from when the request would have
+  been sent at 2 Mbit/s, so a plan with kept pages is not given up on while it is still
+  going out.
 - With documents, the quick and deep system prompts are written to the prompt cache at
   Start and before they expire. A warm-up carries the tier's own thinking and effort,
   since both are part of the cached prompt. Sonnet 5.6 and Opus always think, and with
@@ -671,7 +673,9 @@ user:     <transcript> window of finalized turns, oldest first     [cache breakp
 `PriceTable` lives in settings, so price changes need no code change. Per session we
 record STT seconds per channel and, per model, input, cache-read, cache-write and output
 tokens from each response's `usage`. The UI footer shows the running total; it is saved
-in `session.json`.
+in `session.json`. The API only says what an answer cost at its end, so one cut short, or
+a draft nobody asked for, counts as the prompt it read and an estimate of the text it had
+written. Thinking it had done is not known, so the true cost can be a little higher.
 
 The main window's sidebar shows one figure for the month: calls, recordings and
 dictation together, with the parts a click away (`MonthSpending`). A recording's cost is
