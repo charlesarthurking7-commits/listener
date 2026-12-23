@@ -58,6 +58,8 @@ final class DictationController {
     @ObservationIgnored private let sounds = DictationSounds()
     /// Read again at each start, so words removed from the file by hand stay forgotten.
     @ObservationIgnored private var dictionary = LearnedDictionary()
+    /// What the capsule offers to undo, and whether its word was in the dictionary before.
+    @ObservationIgnored private var lastLearned: (correction: CorrectionFinder.Correction, wasKnown: Bool)?
     /// When this dictation began listening, for the words-per-minute stats.
     @ObservationIgnored private var listeningSince = ContinuousClock.now
 
@@ -308,13 +310,13 @@ final class DictationController {
 
     var hasLastDictation: Bool { lastPaste != nil }
 
-    /// Forgets the word the capsule just said was learned.
+    /// Takes back what the capsule just said was learned.
     func undoLearned() {
-        guard case .learned(let term) = phase else {
+        guard case .learned = phase, let lastLearned else {
             return
         }
         dictionary = loadDictionary()
-        dictionary.forget(term)
+        dictionary.unlearn(lastLearned.correction, wasKnown: lastLearned.wasKnown)
         saveDictionary()
         noteTimer?.cancel()
         phase = .idle
@@ -330,7 +332,8 @@ final class DictationController {
     }
 
     private func learn(_ corrections: [CorrectionFinder.Correction]) {
-        dictionary = loadDictionary()
+        let known = loadDictionary()
+        dictionary = known
         let new = corrections.filter { dictionary.learn($0) }
         guard let last = new.last else {
             return
@@ -342,6 +345,7 @@ final class DictationController {
         }
         noteTimer?.cancel()
         phase = .learned(last.term)
+        lastLearned = (last, known.contains(last.term))
         noteTimer = Task {
             try? await Task.sleep(for: Self.learnedDuration)
             if !Task.isCancelled, phase == .learned(last.term) {
