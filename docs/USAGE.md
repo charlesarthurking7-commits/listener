@@ -166,9 +166,10 @@ Under **Window** in the menu bar, and in the main window's **Settings**, General
   reading an answer looks like looking at the person.
 - **Transparency.** **Glass** (the default) is macOS's Liquid Glass, which frosts what is
   behind; over a plain white page it looks much like Solid, since there is nothing to
-  blur. **Clear** doesn't blur: it tints the background dark under light text, which reads
-  over video or a busy desktop, and during a call it fades between answers until an
-  answer arrives or the pointer is over it. **Solid** shows nothing behind.
+  blur. **Clear** doesn't blur: it is a dark tint under light text, deep enough to read over
+  a page of words, that still lets movement and shapes behind it show. During a call it
+  fades between answers until an answer arrives or the pointer is over it. **Solid** shows
+  nothing behind.
 - **Show Transcript During Calls** opens the full window, transcript included, for every
   call.
 - **Hide During Screen Sharing**, off by default, leaves the floating window out when you

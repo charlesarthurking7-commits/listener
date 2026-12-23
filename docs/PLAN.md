@@ -530,6 +530,9 @@ read like an instrument: calm, exact, and lit only where something is happening.
 - **The answer is the floating window.** One pane with no card inside it: a line that says
   audio is being captured, a line of the six answers, then the words at 17 pt. On glass the
   words get a ground of their own, because the glass alone goes mid-grey over a dark page.
+  Clear has no blur to break up what is behind it, so its tint is 84% black: at 50% the
+  words of a page behind ran into the answer's. Small text in this window is
+  `secondaryText`, never the tertiary, which fell below 4.5:1 over a white page.
 - **Motion says what changed.** 0.14 s for a state, a 0.28 s spring for a move, nothing for
   decoration. The three things that keep moving (recording light, live meter, placeholder)
   are Core Animation layers, so they cost the main thread nothing.

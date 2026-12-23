@@ -37,8 +37,9 @@ struct WindowBar: View {
                 } else {
                     NextCall(model: model, showMain: showMain)
                 }
+                // In a call it is only put away: the call goes on.
                 Button(action: hide) {
-                    Image(systemName: "xmark")
+                    Image(systemName: model.isInCall ? "minus" : "xmark")
                 }
                 .buttonStyle(IconButtonStyle())
                 .help("Hide the window. Show it again from the menu bar.")
@@ -47,12 +48,13 @@ struct WindowBar: View {
                     StopButton(model: model)
                 }
             }
-            .padding(.leading, model.isInCall ? 13 : 18)
+            .padding(.leading, model.isInCall ? 13 : Theme.windowInset)
             .padding(.trailing, 10)
             .frame(height: 48)
             if model.isInCall {
+                // Its words line up with the answer's.
                 AnswerSwitcher(model: model)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, Theme.windowInset - 6)
                     .padding(.bottom, 9)
             }
         }
@@ -123,7 +125,7 @@ private struct AnswerSwitcher: View {
                 }
             }
         }
-        .frame(maxWidth: 440)
+        .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

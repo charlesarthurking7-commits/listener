@@ -18,9 +18,8 @@ struct ListenerWindowView: View {
     var body: some View {
         Group {
             if model.isCompact {
-                // The window's minimum size is measured at no width at all, where a
-                // note's words would stack one per line into a window taller than the
-                // screen. It is never narrower than this.
+                // The first layout can have no width at all, where a note's words would
+                // stack one per line into a window taller than the screen.
                 CompactWindow(model: model, room: room, hide: hide, showMain: showMain)
                     .frame(minWidth: 320)
                     .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +105,6 @@ private struct CompactWindow: View {
                     if let id = shownAnswer {
                         AnswerCardView(model: model, maxTextHeight: maxTextHeight)
                             .id(id)
-                            .padding(.horizontal, Self.inset)
                     }
                     WindowNotes(model: model, place: shownAnswer == nil ? .underBar : .underAnswer)
                         .onGeometryChange(for: CGFloat.self) {
@@ -128,8 +126,6 @@ private struct CompactWindow: View {
             }
         }
     }
-
-    private static let inset: CGFloat = 18
 
     private var shownAnswer: Int? { model.isInCall ? model.answerID : nil }
 
@@ -164,7 +160,6 @@ private struct TranscriptWindow: View {
                 if let id = model.answerID {
                     AnswerCardView(model: model, maxTextHeight: max(proxy.size.height * 0.5, 140))
                         .id(id)
-                        .padding(.horizontal, 18)
                         // Words must be readable from the first frame, so an answer slides
                         // in a few points but is never faded in.
                         .transition(
@@ -174,7 +169,6 @@ private struct TranscriptWindow: View {
                 WindowNotes(model: model, place: .overTranscript)
                 conversation
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, 18)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .animation(reduceMotion ? nil : Theme.settle, value: model.answerID)
@@ -183,7 +177,7 @@ private struct TranscriptWindow: View {
 
     @ViewBuilder private var conversation: some View {
         if model.hasTranscript {
-            TranscriptView(model: model)
+            TranscriptView(model: model, inset: Theme.windowInset)
         } else if model.phase == .starting {
             BeforeWords(title: "Starting", detail: "Connecting to the microphone and system audio.", model: model)
         } else {
@@ -236,6 +230,7 @@ private struct BeforeWords: View {
                 }
             }
         }
+        .padding(.horizontal, Theme.windowInset)
         .padding(.top, 18)
     }
 }
