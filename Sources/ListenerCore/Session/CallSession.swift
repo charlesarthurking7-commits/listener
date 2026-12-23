@@ -133,8 +133,9 @@ public actor CallSession {
 
     private var visible: Generation?
     private var draft: Generation?
-    /// The solution to the task on the screen while it is being written. It takes a
-    /// while, so other answers come and go on the card without stopping it.
+    /// The solution to the task on the screen while it is being written, or its plan once
+    /// another answer has taken the card. Both take a while, so other answers come and go
+    /// without stopping them.
     private var background: Generation?
     /// The plan and the solution for the task on the screen. They go with every later
     /// screen answer until a new plan is asked for.
@@ -143,8 +144,9 @@ public actor CallSession {
     /// Pages of a task kept for its plan, oldest first: what one screen can't show. They
     /// wait here until a plan is asked for.
     private var keptPages: [PromptImage] = []
-    /// The pages the task's plan took with it, which its solutions are written from too.
-    /// A plan that fails or is stopped puts them back.
+    /// The pages the task's plan took with it, which its solutions are written from too,
+    /// and once it is written the screen it was made from. A plan that fails or is stopped
+    /// puts them back.
     private var planPages: [PromptImage] = []
     /// Counts the plans asked for, so a page still being pictured when one starts is
     /// not left waiting for the task after it.
@@ -426,13 +428,13 @@ public actor CallSession {
     }
 
     /// Asks for a suggested answer from the transcript so far, including interim
-    /// text. A new request cancels one still streaming. `pressedAt` is when the hotkey
-    /// went down, the start of the hotkey latency clock.
+    /// text. A new request cancels one still streaming, unless that is a plan. `pressedAt`
+    /// is when the hotkey went down, the start of the hotkey latency clock.
     public func requestAnswer(_ tier: AnswerTier, pressedAt: ContinuousClock.Instant = .now) async {
         guard let hotkey = answerTime(pressedAt) else {
             return
         }
-        finishVisible(error: Self.cancelledMessage)
+        clearCard()
         let speech = timeline.answerSpeech()
 
         if tier == .quick, let drafted = draft, drafted.error == nil, drafted.revision == detector.revision,
@@ -454,7 +456,7 @@ public actor CallSession {
     /// Asks for an answer about what is on the screen, with a picture of it taken now. A
     /// plan starts a new task, and once it is written the solution follows on its own. The
     /// solution is written in the background: it neither takes the place of the answer
-    /// on the card nor stops when another answer is asked for.
+    /// on the card nor stops when another answer is asked for. Nor does a plan stop then.
     ///
     /// A question or a solution whose picture cannot be taken goes without it. A plan
     /// fails instead: written without seeing the task it would be a guess, kept as the
@@ -536,9 +538,13 @@ public actor CallSession {
             planPages = keptPages
             setKeptPages([])
         case .solution:
+            guard visible?.screen != .plan, background?.screen != .plan else {
+                emit(.warning("The solution follows as soon as its plan is written."))
+                return
+            }
             finishBackground(error: Self.cancelledMessage)
         case .question:
-            finishVisible(error: Self.cancelledMessage)
+            clearCard()
         }
         let builder = PromptBuilder(answers: settings.answers, call: call)
         let transcript = detector.snapshot
@@ -556,8 +562,19 @@ public actor CallSession {
         show(generation, hotkey: hotkey, speech: timeline.answerSpeech(), inBackground: ask == .solution)
     }
 
-    /// One model call: a visible answer, a draft made ahead that may become one, or the
-    /// solution written in the background.
+    /// Makes room on the card for the next answer. A plan still being written carries on in
+    /// the background, for its solution to follow; any other answer is stopped.
+    private func clearCard() {
+        if visible?.screen == .plan {
+            background = visible
+            visible = nil
+        } else {
+            finishVisible(error: Self.cancelledMessage)
+        }
+    }
+
+    /// One model call: a visible answer, a draft made ahead that may become one, or a plan
+    /// or solution written in the background.
     private struct Generation {
         let key: Int
         let tier: AnswerTier
@@ -773,8 +790,8 @@ public actor CallSession {
         [visible, draft, background].compactMap { $0 }.first { $0.key == key }
     }
 
-    /// Changes the visible answer, the draft or the solution in the background, whichever
-    /// has this key.
+    /// Changes the visible answer, the draft or the one in the background, whichever has
+    /// this key.
     @discardableResult
     private func update(_ key: Int, _ change: (inout Generation) -> Void) -> Generation? {
         if visible?.key == key {
@@ -802,7 +819,7 @@ public actor CallSession {
         record(generation, error: error)
     }
 
-    /// Ends the solution being written in the background, the same way.
+    /// Ends the plan or solution being written in the background, the same way.
     private func finishBackground(error: String?) {
         guard let generation = background else {
             return
@@ -860,6 +877,11 @@ public actor CallSession {
             plan = record
             if phase == .running {
                 startScreenAnswer(.solution, at: sessionTime(.now), picture: generation.picture)
+            }
+            // A solution asked for again pictures the screen as it is by then, which may no
+            // longer show the task.
+            if let picture = generation.picture {
+                planPages.append(picture)
             }
         case .solution:
             solution = record

@@ -438,6 +438,8 @@ extension PromptBuilder {
         function or method it uses, by name.
         - Then, on a line each, what I would check or assume before trusting the result, and one question \
         worth asking them before I start.
+        - Only when part of the task is cut off or scrolled out of view, end with a line saying which part, \
+        so that I can bring it up and ask again. Never guess what it says.
         - No blocks of code: a name such as `groupby` in backticks inside a line is enough.
         - Never describe the screen back to me, and never mention a picture or a screenshot.
         - This is read before it is said, so it can run to about 260 words. No notes.
@@ -451,6 +453,9 @@ extension PromptBuilder {
         - Start with one or two sentences I can say about the approach. Then the code in one fenced block, \
         complete and ready to run: every step of the task, using the names and anything already written on \
         my screen.
+        - When the task is not one for code, give what it asks for instead: in a spreadsheet, each formula \
+        in a fenced block of its own under the cell it goes in; for figures or a written question, the \
+        answer with its working.
         - After the code, up to three short points on the choices they are most likely to ask about.
         - Never describe the screen back to me, and never mention a picture or a screenshot.
         - At most one note, of one sentence, for something I must check before I run it.
