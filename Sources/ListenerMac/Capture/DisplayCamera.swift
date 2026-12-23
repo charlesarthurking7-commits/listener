@@ -61,11 +61,12 @@ public struct DisplayCamera: ScreenCamera {
     /// The windows on screen. ScreenCaptureKit lists them too, but does not promise an order.
     private static func windowsFrontToBack() -> [ScreenWindow] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[CFString: Any]] ?? []
+        let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { window in
-            guard let processID = window[kCGWindowOwnerPID] as? Int32, let layer = window[kCGWindowLayer] as? Int,
-                let bounds = window[kCGWindowBounds] as? NSDictionary,
-                let frame = CGRect(dictionaryRepresentation: bounds)
+            guard let processID = window[kCGWindowOwnerPID as String] as? Int32,
+                let layer = window[kCGWindowLayer as String] as? Int,
+                let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
             else {
                 return nil
             }
