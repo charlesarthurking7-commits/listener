@@ -276,7 +276,7 @@ public final class ClaudeClient: LanguageModelProvider {
                 if hedged {
                     group.addTask {
                         try await Task.sleep(for: hedgeAfter)
-                        guard let response = try? await transport.send(request) else {
+                        guard let response = try? await transport.send(request), response.statusCode == 200 else {
                             return .secondAttemptFailed
                         }
                         return .response(response)

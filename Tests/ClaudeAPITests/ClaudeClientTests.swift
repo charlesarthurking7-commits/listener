@@ -269,6 +269,20 @@ struct ClaudeClientTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func aSecondAttemptTheAPITurnsAwayLeavesTheFirstToAnswer() async throws {
+        var timing = Self.fastTiming
+        timing.hedgeAfter = .milliseconds(20)
+        let transport = FakeTransport([
+            .responseToASecondRequest(lines: SSE.answer(["First ", "attempt."])),
+            errorResponse(429, type: "rate_limit_error", message: "slow down", headers: ["retry-after": "30"]),
+        ])
+        let (events, error) = await run(client(transport, timing: timing), request: urgentRequest)
+        #expect(error == nil)
+        #expect(text(of: events) == "First attempt.")
+        #expect(transport.requests.count == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func onlyUrgentRequestsAreSentTwice() async {
         var timing = Self.fastTiming
         timing.hedgeAfter = .milliseconds(20)

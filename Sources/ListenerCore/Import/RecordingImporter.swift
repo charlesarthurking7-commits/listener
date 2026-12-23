@@ -125,6 +125,8 @@ public struct RecordingImporter: Sendable {
         let heard = try await scratch.withFolder(onWait: waiting) { folder in
             try await hear(source, in: folder, report: report)
         }
+        // A recognizer that was nearly done when it was cancelled still returns its transcript.
+        try Task.checkCancellation()
         let turns = RecordingTurns.turns(from: heard.transcript.tokens)
         guard !turns.isEmpty else {
             throw ImportError.noSpeech

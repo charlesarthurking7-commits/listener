@@ -138,6 +138,23 @@ struct RecordingImporterTests {
         #expect(contents(of: bench.recordings).isEmpty)
     }
 
+    @Test func anImportCancelledAsItsTranscriptionEndsIsNotSaved() async throws {
+        let bench = try Bench()
+        defer { bench.remove() }
+        let file = try bench.recording(named: "Memo.m4a")
+
+        let work = Task {
+            try await bench.importer.run(.file(file), settings: bench.settings, summaryModel: nil) { update in
+                if update == .stage(.transcribing(0.5)) {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }
+        }
+
+        await #expect(throws: CancellationError.self) { try await work.value }
+        #expect(contents(of: bench.recordings).isEmpty)
+    }
+
     @Test func aRecordingWithNoSpeechIsNotSaved() async throws {
         let bench = try Bench(transcript: RecordingTranscript(tokens: [], duration: 12))
         defer { bench.remove() }
