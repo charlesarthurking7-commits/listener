@@ -34,7 +34,7 @@ struct ListenerWindowView: View {
                     WindowBar(model: model, hide: hide, showMain: showMain)
                     TranscriptWindow(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .modifier(ReadingGround(isGlass: model.transparency == .glass))
+                        .overlay(alignment: .top) { Hairline() }
                 }
                 .frame(minWidth: 320, minHeight: 360)
                 .onAppear {
@@ -49,8 +49,8 @@ struct ListenerWindowView: View {
     }
 }
 
-/// What the window draws behind its content: Solid's fill and Clear's tint, and the edge
-/// that keeps the window apart from a page of the same colour. The glass is AppKit's.
+/// What the window draws behind its content, and the edge that keeps the window apart from
+/// a page of the same colour. The glass itself is AppKit's, further back.
 private struct WindowBackground: View {
     let transparency: WindowTransparency
 
@@ -63,20 +63,9 @@ private struct WindowBackground: View {
     private var fill: Color {
         switch transparency {
         case .solid: Theme.sheet
-        case .glass: .clear
+        case .glass: Theme.glassGround
         case .clear: Theme.clearTint
         }
-    }
-}
-
-/// Everything under the bar is there to be read, so on glass it has a ground of its own.
-private struct ReadingGround: ViewModifier {
-    let isGlass: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .background(isGlass ? Theme.reading : .clear)
-            .overlay(alignment: .top) { Hairline() }
     }
 }
 
@@ -113,7 +102,7 @@ private struct CompactWindow: View {
                             notesHeight = $0
                         }
                 }
-                .modifier(ReadingGround(isGlass: model.transparency == .glass))
+                .overlay(alignment: .top) { Hairline() }
             }
         }
         .task(id: hidesSoon) {

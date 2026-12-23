@@ -532,8 +532,10 @@ read like an instrument: calm, exact, and lit only where something is happening.
 - **A call has a picture.** Two rows of bars, the user above the line and the others below,
   one shape for the app icon, the menu bar, the live meter and each saved call's page.
 - **The answer is the floating window.** One pane with no card inside it: a line that says
-  audio is being captured, a line of the six answers, then the words at 17 pt. On glass the
-  words get a ground of their own, because the glass alone goes mid-grey over a dark page.
+  audio is being captured, a line of the six answers, then the words at 17 pt. On glass they
+  have a ground of their own, 84% white or 80% black: glass alone can go mid-grey over a
+  page of the opposite colour, where the small words fell below 2:1. The window's opacity
+  starts at 100%, because at 97% the page behind showed through the blur as sharp text.
   Clear has no blur to break up what is behind it, so its tint is 84% black: at 50% the
   words of a page behind ran into the answer's. Small text in this window is
   `secondaryText`, never the tertiary, which fell below 4.5:1 over a white page.
@@ -543,7 +545,7 @@ read like an instrument: calm, exact, and lit only where something is happening.
 
 | Token (`Theme.swift`) | Values |
 | --- | --- |
-| Surfaces | `frame`, `sheet`, `field` for anything typed in, `hover` and `selection` washes, `reading` behind words on glass |
+| Surfaces | `frame`, `sheet`, `field` for anything typed in, `hover` and `selection` washes, `glassGround` behind words on glass |
 | Text | `text`, `secondaryText`, `tertiaryText`, each at least 4.5:1 on every surface it is used on; `onInk` on a filled button |
 | Meaning | `accent`/`accentText`, `otherSide`, `recording`, `warning`, `found` |
 | Type | 26 display, 15 heading, 17 answer, 14 prose, 13 row, 12 detail, 11 small; readouts 30 and 19, expanded |
@@ -555,7 +557,8 @@ from. `swift run listener snapshot <folder>` pictures every screen and state, li
 dark, from the app's own windows with invented data; CI keeps them as the `screens`
 artifact, and a change to a view is judged on those, not on the code. It fails when a page
 is blank or two states that should differ come out the same. The command is in
-debug builds only: its 2x screen and its pictures come from private parts of macOS.
+debug builds only: its 2x screen and its pictures come from private parts of macOS. GitHub's
+Macs draw glass as a flat colour, so how it looks over a real page has to be seen on a Mac.
 
 ## 3. Architecture
 

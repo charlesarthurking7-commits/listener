@@ -67,7 +67,9 @@ import ListenerCore
             }
             studio = screen.visibleFrame
             scale = screen.backingScaleFactor
+            let isFlat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
             print("Pictures are taken at \(Int(scale))x on \(screen.localizedName), \(studio)")
+            print("Reduce Transparency is \(isFlat ? "on" : "off")")
 
             await setScrollBars(staysInView: false)
             let home = SampleHome(paths: ListenerPaths(home: scratch.appendingPathComponent("home")))
@@ -234,6 +236,9 @@ import ListenerCore
 
         // MARK: The floating window
 
+        /// Where the transcript is under a short answer.
+        private static let transcript = CGRect(x: 60, y: 450, width: 300, height: 200)
+
         private func pictureFloatingWindow(_ paths: ListenerPaths) async {
             let backdrop = Backdrop.window(size: NSSize(width: 900, height: 940), Backdrop())
             // At the foot of the screen, so there is as much room under the window as behind it.
@@ -268,15 +273,6 @@ import ListenerCore
             await shoot("saved", WindowStates.saved(writingSummary: false))
             await shoot("saved-writing", WindowStates.saved(writingSummary: true))
 
-            // The other pictures are put together from the windows alone, which may leave out the blur.
-            stage.pose(WindowStates.answer("deep"), width: 400, drop: 60)
-            try? await Task.sleep(for: .milliseconds(500))
-            if let screen = WindowCamera.pictureOfScreen(in: stage.panel.frame.insetBy(dx: -28, dy: -28)) {
-                save(screen, as: "window-deep-screen")
-            } else {
-                print("Listener may not picture the screen here")
-            }
-
             for transparency in [WindowTransparency.solid, .clear] {
                 stage.call.setTransparency(transparency)
                 await shoot("\(transparency)-listening", SampleCall.listening())
@@ -292,9 +288,7 @@ import ListenerCore
             // Nothing shows through Solid, so an empty transcript under an answer is noticed.
             stage.call.setTransparency(.solid)
             await shoot("solid-transcript", SampleCall.listening())
-            await shoot(
-                "solid-transcript-answer", page: CGRect(x: 60, y: 450, width: 300, height: 200),
-                WindowStates.answer("quick"))
+            await shoot("solid-transcript-answer", page: Self.transcript, WindowStates.answer("quick"))
             stage.panel.orderOut(nil)
             backdrop.orderOut(nil)
         }
@@ -314,9 +308,9 @@ import ListenerCore
             backdrop.setFrameOrigin(NSPoint(x: studio.midX - 450, y: studio.minY))
             backdrop.orderFrontRegardless()
             let floating = FloatingStage(.sample(paths), over: backdrop)
-            floating.call.toggleTranscriptInCall()
+            // The window remembers that it was solid, with the transcript on.
             floating.pose(WindowStates.answer("quick"), width: 400, drop: 60)
-            await picture("scroll-bars-window-transcript", floating.panel, over: backdrop)
+            await picture("scroll-bars-window-transcript", floating.panel, over: backdrop, page: Self.transcript)
             floating.panel.orderOut(nil)
             backdrop.orderOut(nil)
         }

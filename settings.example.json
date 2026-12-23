@@ -81,7 +81,7 @@
   },
   "window": {
     "alwaysOnTop": true,
-    "opacity": 0.97,
+    "opacity": 1,
     "showDockIcon": "whileOpen",
     "showMenuBarIcon": true
   },

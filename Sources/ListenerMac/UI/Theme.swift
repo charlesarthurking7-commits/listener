@@ -18,8 +18,9 @@ enum Theme {
     static let fieldPressed = adaptive(light: 0xE6E8EB, dark: 0x2A2E33)
     static let hover = adaptive(light: 0x101214, dark: 0xFFFFFF, alpha: (0.035, 0.045))
     static let selection = adaptive(light: 0x101214, dark: 0xFFFFFF, alpha: (0.06, 0.08))
-    /// Behind an answer on the glass window, so it reads over any page or picture.
-    static let reading = adaptive(light: 0xFFFFFF, dark: 0x0E1013, alpha: (0.66, 0.6))
+    /// Between the glass and the words on it. Glass can go mid-grey over a page of the
+    /// opposite colour, and any thinner than this small text falls below 4.5:1 there.
+    static let glassGround = adaptive(light: 0xFFFFFF, dark: 0x0E1013, alpha: (0.84, 0.8))
     /// Clear's whole background. Nothing behind it is blurred, so any lighter and words on a
     /// page behind run into the answer's.
     static let clearTint = Color(nsColor: rgb(0x07080B, 0.84))
