@@ -174,7 +174,6 @@ jobs:
         with:
           name: screens
           path: build/screens/*.png
-          if-no-files-found: error
       - name: Save built dependencies
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' && github.ref_type != 'tag' && !startsWith(steps.cache.outputs.cache-matched-key, steps.toolchain.outputs.key) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

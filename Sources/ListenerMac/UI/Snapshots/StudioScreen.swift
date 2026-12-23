@@ -79,7 +79,7 @@ import AppKit
 
         private static func allocate(_ name: String) -> NSObject? {
             let type = NSClassFromString(name) as? NSObject.Type
-            return type?.perform(Selector(("alloc")))?.takeUnretainedValue() as? NSObject
+            return type?.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject
         }
 
         private static func useRetinaMode(of id: CGDirectDisplayID) {
