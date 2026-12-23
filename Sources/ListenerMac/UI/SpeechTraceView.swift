@@ -6,6 +6,7 @@ import SwiftUI
 /// where an answer was asked for.
 struct SpeechTraceView: View {
     let detail: CallDetail
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let step: CGFloat = 4
     private static let bar: CGFloat = 2
@@ -18,6 +19,8 @@ struct SpeechTraceView: View {
         Canvas { context, size in
             draw(length: length, in: context, size: size)
         }
+        // A new one for light and for dark: it has been seen keeping the colours of the other.
+        .id(colorScheme)
         .frame(height: axis + (isRecording ? 0 : Self.reach) + Self.times)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel(length: length))
