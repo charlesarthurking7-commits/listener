@@ -67,7 +67,7 @@ final class SessionStoreTests {
             try store.append(turn)
         }
         let answer = AnswerRecord(
-            id: 1, tier: .deep, model: "claude-sonnet-5-5", askedAt: 4.5, text: "Say yes.", fromDraft: true)
+            id: 1, tier: .deep, model: "claude-sonnet-5-6", askedAt: 4.5, text: "Say yes.", fromDraft: true)
         try store.append(answer)
         try store.appendAudio([1, 2, 3], for: .me)
         try store.appendAudio([4, 5], for: .them)

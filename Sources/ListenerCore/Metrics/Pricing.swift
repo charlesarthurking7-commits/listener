@@ -20,7 +20,9 @@ public struct PriceTable: Sendable, Codable, Equatable {
     /// Dollars per minute of audio, per channel, keyed by speech provider name.
     public var speechPerMinute: [String: Double]
 
-    /// First-party Anthropic API and Google Speech-to-Text v2 list prices, October 2026.
+    /// List prices of the first-party Anthropic API, December 2026, and Google
+    /// Speech-to-Text v2, October 2026.
+    /// The settings window offers the models listed here.
     public static let standard = PriceTable(
         models: [
             "claude-haiku-5-5": ModelPrice(
@@ -30,7 +32,9 @@ public struct PriceTable: Sendable, Codable, Equatable {
                 longPromptCacheRead: 0.05, longPromptCacheWrite: 0.625
             ),
             "claude-sonnet-5-5": ModelPrice(input: 2.00, output: 10.00, cacheRead: 0.10, cacheWrite: 2.50),
+            "claude-sonnet-5-6": ModelPrice(input: 2.00, output: 10.00, cacheRead: 0.10, cacheWrite: 2.50),
             "claude-opus-5-5": ModelPrice(input: 4.00, output: 20.00, cacheRead: 0.20, cacheWrite: 5.00),
+            "claude-opus-5-6": ModelPrice(input: 4.00, output: 20.00, cacheRead: 0.20, cacheWrite: 5.00),
         ],
         speechPerMinute: [
             "google": 0.016,

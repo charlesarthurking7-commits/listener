@@ -70,7 +70,8 @@ struct MessagesRequest: Encodable {
         maxTokens = settings.maxTokens
         stream = settings.maxTokens > 0
         if !request.system.isEmpty {
-            system = [TextBlock(text: request.system, cacheControl: request.cacheSystem ? CacheControl() : nil)]
+            let text = request.system + (profile.systemSuffix(settings.thinking, effort: settings.effort) ?? "")
+            system = [TextBlock(text: text, cacheControl: request.cacheSystem ? CacheControl() : nil)]
         }
         // The API rejects empty and whitespace-only text blocks.
         let content = request.user.compactMap { block -> ContentBlock? in
@@ -106,25 +107,40 @@ struct ModelProfile {
 
     static let fallbackBetaHeader = "server-side-fallback-2026-07-01"
 
-    /// What turning thinking off sends, or nil to leave the field out.
+    /// Ends the system prompt of a model that can't turn thinking off but can be asked
+    /// not to. On 28 presses it brought Sonnet 5.6's first word from 1.0 s to 0.55 s.
+    static let noThinkingRequest = """
+
+
+        Use zero thinking. Go on instinct and reply immediately. Even one line of thinking is too slow. The one \
+        exception is arithmetic that takes several steps: always work that out in your thinking, using only \
+        numbers. Your reply should still be complete.
+        """
+
+    /// What turning thinking off sends, or nil to leave the field out. Every model accepts
+    /// a request without it, so that is also what a model not listed here gets.
     var thinkingOff: ThinkingType?
-    /// Only Sonnet 5.5 and Opus 5.5 offer server-side fallback; Haiku 5.5 rejects it.
-    var supportsServerSideFallback: Bool
+    /// Whether turning thinking off adds `noThinkingRequest` to the system prompt.
+    var asksForNoThinking = false
+    /// Sonnet and Opus offer server-side fallback; Haiku 5.5 rejects it.
+    var supportsServerSideFallback = false
 
     init(model: String) {
-        if model.hasPrefix("claude-sonnet-5-5") {
+        if model.hasPrefix("claude-sonnet-5-6") {
+            // Sonnet 5.6 always thinks, and rejects both "disabled" and `between_tools`.
+            asksForNoThinking = true
+            supportsServerSideFallback = true
+        } else if model.hasPrefix("claude-sonnet-5-5") {
             // Sonnet 5.5 rejects "disabled"; `between_tools` is its lowest setting, also
             // only at effort high or below.
             thinkingOff = .betweenTools
             supportsServerSideFallback = true
-        } else if model.hasPrefix("claude-opus-5-5") {
-            // Opus 5.5 always thinks. Omit the field and let effort set the depth.
-            thinkingOff = nil
+        } else if model.hasPrefix("claude-opus-5-6") || model.hasPrefix("claude-opus-5-5") {
+            // Opus always thinks. Omit the field and let effort set the depth.
             supportsServerSideFallback = true
-        } else {
-            // `{"type": "disabled"}`, accepted at effort high or below.
+        } else if model.hasPrefix("claude-haiku-5-5") {
+            // Accepted at effort high or below.
             thinkingOff = .disabled
-            supportsServerSideFallback = false
         }
     }
 
@@ -134,10 +150,19 @@ struct ModelProfile {
         case .adaptive:
             return .adaptive
         case .off:
-            // Neither "disabled" nor "between_tools" is allowed above effort high, so
-            // thinking stays on there rather than failing the request.
-            return effort == "xhigh" || effort == "max" ? .adaptive : thinkingOff
+            return Self.alwaysThinks(at: effort) ? .adaptive : thinkingOff
         }
+    }
+
+    /// What to add to the system prompt, or nil for nothing.
+    func systemSuffix(_ mode: ThinkingMode, effort: String) -> String? {
+        asksForNoThinking && mode == .off && !Self.alwaysThinks(at: effort) ? Self.noThinkingRequest : nil
+    }
+
+    /// Neither "disabled" nor "between_tools" is allowed above effort high, so thinking
+    /// stays on there rather than failing the request.
+    private static func alwaysThinks(at effort: String) -> Bool {
+        effort == "xhigh" || effort == "max"
     }
 
     /// Fallback is sent wherever the model offers it. A `between_tools` request that

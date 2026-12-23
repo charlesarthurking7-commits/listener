@@ -51,7 +51,7 @@ final class CallLibraryTests {
 
     private let answers = [
         AnswerRecord(id: 1, tier: .quick, model: "claude-haiku-5-5", askedAt: 9, text: "Ask which accounts."),
-        AnswerRecord(id: 2, tier: .deep, model: "claude-sonnet-5-5", askedAt: 21, text: "We saw it too."),
+        AnswerRecord(id: 2, tier: .deep, model: "claude-sonnet-5-6", askedAt: 21, text: "We saw it too."),
     ]
 
     @Test func listsCallsNewestFirst() throws {

@@ -100,7 +100,7 @@ struct TerminalRendererTests {
 
     @Test func failedAnswerReleasesTheTranscript() {
         var renderer = TerminalRenderer(style: .plain)
-        _ = renderer.render(.answerStarted(id: 1, tier: .deep, model: "claude-sonnet-5-5"))
+        _ = renderer.render(.answerStarted(id: 1, tier: .deep, model: "claude-sonnet-5-6"))
         _ = renderer.render(transcript([Turn(id: 1, speaker: .me, text: "Hm.", start: 0, end: 1)]))
         #expect(
             renderer.render(.answerFailed(id: 1, message: "overloaded"))

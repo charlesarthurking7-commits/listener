@@ -12,7 +12,7 @@ public enum AnswerTier: String, Sendable, Codable, CaseIterable {
 
 public enum ThinkingMode: String, Sendable, Codable {
     /// No visible-latency thinking. Each provider maps this to whatever the model
-    /// accepts (Haiku 5.5: disabled, Sonnet 5.5: between_tools).
+    /// accepts (Haiku 5.5: disabled, Sonnet 5.6: a line in the prompt asking it not to).
     case off
     case adaptive
 }

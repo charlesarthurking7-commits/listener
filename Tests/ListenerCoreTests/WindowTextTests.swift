@@ -6,7 +6,7 @@ import Testing
 struct WindowTextTests {
     @Test func modelIDsReadAsNames() {
         #expect(DisplayFormat.modelName("claude-haiku-5-5") == "Haiku 5.5")
-        #expect(DisplayFormat.modelName("claude-sonnet-5-5") == "Sonnet 5.5")
+        #expect(DisplayFormat.modelName("claude-sonnet-5-6") == "Sonnet 5.6")
         #expect(DisplayFormat.modelName("claude-opus-4-1-20250805") == "Opus 4.1")
         #expect(DisplayFormat.modelName("claude-3-5-sonnet-20241022") == "Sonnet 3.5")
         #expect(DisplayFormat.modelName("claude-sonnet") == "Sonnet")

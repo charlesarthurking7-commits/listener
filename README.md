@@ -33,8 +33,8 @@ a video, or a recording, and it transcribes that too.
 
 - **Both sides, live.** Your microphone is "You" and the Mac's audio is "Them", through
   a Core Audio tap: no virtual audio driver to install.
-- **Answers on a hotkey.** A quick answer from Claude Sonnet 5.5 starts in about a
-  second; a deep one from Claude Opus 5.5 takes on harder questions; a recap reads the
+- **Answers on a hotkey.** A quick answer from Claude Sonnet 5.6 starts in about a
+  second; a deep one from Claude Opus 5.6 takes on harder questions; a recap reads the
   whole call so far. When nothing has been asked of you, it answers or checks what is
   being discussed, and pressing again brings something new. Notes meant only for you
   are kept apart from the words to say.
@@ -103,8 +103,8 @@ flowchart LR
     mic["Your microphone"] --> stt["Speech to text<br/>Apple on-device or Google"]
     tap["The Mac's audio<br/>Core Audio tap"] --> stt
     stt --> transcript["Turns and transcript"]
-    transcript -->|"⌃⌥A · ⌃⌥S"| sonnet["Claude Sonnet 5.5"]
-    transcript -->|"⌃⌥⇧A"| opus["Claude Opus 5.5"]
+    transcript -->|"⌃⌥A · ⌃⌥S"| sonnet["Claude Sonnet 5.6"]
+    transcript -->|"⌃⌥⇧A"| opus["Claude Opus 5.6"]
     sonnet --> card["Answer card"]
     opus --> card
     transcript -->|"Stop"| notes["Summary, action items<br/>and follow-up email"]

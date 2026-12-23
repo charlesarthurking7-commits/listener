@@ -55,21 +55,24 @@ public struct TurnSettings: Sendable, Codable, Equatable {
 public struct AnswerSettings: Sendable, Codable, Equatable {
     /// Sonnet, not Haiku: replayed on real calls, Haiku missed questions aimed at the user,
     /// volunteered them for work and made up times. Sonnet's first word comes in under a second.
-    public var quick = ModelSettings(model: "claude-sonnet-5-5", effort: "low", thinking: .off, maxTokens: 600)
+    /// The token limit is a screen question's, since it can be part of the cached prompt
+    /// that both read.
+    public var quick = ModelSettings(
+        model: "claude-sonnet-5-6", effort: "low", thinking: .off, maxTokens: Self.quickScreenMaxTokens)
     /// Opus at low effort: it knew platform details Sonnet confidently got wrong, and its
-    /// first word, at about 3.5 s, came sooner than Sonnet's with thinking on.
-    public var deep = ModelSettings(model: "claude-opus-5-5", effort: "low", thinking: .off, maxTokens: 4000)
+    /// first word comes in about 2 s.
+    public var deep = ModelSettings(model: "claude-opus-5-6", effort: "low", thinking: .off, maxTokens: 4000)
     /// The plan and the solution for a task on the screen. They are read through before
     /// they are used, so they think harder than `deep` and take longer.
-    /// On a hard kata, one of three solutions at effort low ran correctly and all three at
-    /// medium, for a first word after 34 to 62 s against 19 to 22 s; on a data-wrangling
-    /// task, 7 s against 3 s. The token limit leaves room for that thinking: one of the
-    /// hard answers used 7,000.
+    /// On a hard kata, one of three of Opus 5.5's solutions at effort low ran correctly and
+    /// all three at medium. The token limit leaves room for that thinking: one of the hard
+    /// answers used 7,000.
     public var deepScreen = ModelSettings(
-        model: "claude-opus-5-5", effort: "medium", thinking: .off, maxTokens: 16_000)
+        model: "claude-opus-5-6", effort: "medium", thinking: .off, maxTokens: 16_000)
     /// Sonnet, not Haiku: over a long call Haiku mixes up who asked and agreed what, and
-    /// hands the user other people's requests.
-    public var recap = ModelSettings(model: "claude-sonnet-5-5", effort: "low", thinking: .off, maxTokens: 1000)
+    /// hands the user other people's requests. Asked not to think, Sonnet listed a question
+    /// the user had already answered as open, and was no quicker to speak of.
+    public var recap = ModelSettings(model: "claude-sonnet-5-6", effort: "low", thinking: .adaptive, maxTokens: 4000)
     /// Transcript tokens sent with each answer: about 20 minutes of non-stop conversation,
     /// longer for a real call with pauses.
     public var transcriptBudgetTokens = 8_000
@@ -87,11 +90,11 @@ public struct AnswerSettings: Sendable, Codable, Equatable {
     /// Tidying a web page for a call's background: the quick model, with room for a
     /// long job posting.
     public var webPageImport: ModelSettings {
-        ModelSettings(model: quick.model, effort: quick.effort, thinking: .off, maxTokens: 8_000)
+        ModelSettings(model: quick.model, effort: quick.effort, thinking: .adaptive, maxTokens: 8_000)
     }
 
-    /// A quick answer's token limit is sized for a few spoken sentences, and cut a screen
-    /// answer short as soon as it carried code.
+    /// The least a screen answer gets: a limit sized for a few spoken sentences cut it
+    /// short as soon as it carried code.
     public static let quickScreenMaxTokens = 2_000
 
     /// A question about the screen runs as any quick answer but for its length, so it
@@ -117,7 +120,7 @@ public struct AnswerSettings: Sendable, Codable, Equatable {
 public struct SummarySettings: Sendable, Codable, Equatable {
     public var enabled = true
     public var model = ModelSettings(
-        model: "claude-sonnet-5-5", effort: "medium", thinking: .adaptive, maxTokens: 16_000)
+        model: "claude-sonnet-5-6", effort: "medium", thinking: .adaptive, maxTokens: 16_000)
 }
 
 public struct CaptureSettings: Sendable, Codable, Equatable {
@@ -214,8 +217,9 @@ public struct DictationSettings: Sendable, Codable, Equatable {
     /// sooner. What is typed is the same; pauses you carry on from cost a little extra.
     public var tidyAhead = true
     /// Sonnet, not Haiku: Haiku keeps the sentences a speaker abandons and restarts, and
-    /// once filled one in with words never said. Sonnet is as quick here.
-    public var model = ModelSettings(model: "claude-sonnet-5-5", effort: "low", thinking: .off, maxTokens: 4000)
+    /// once filled one in with words never said. Sonnet takes about 0.8 s, and no less when
+    /// asked not to think.
+    public var model = ModelSettings(model: "claude-sonnet-5-6", effort: "low", thinking: .adaptive, maxTokens: 4000)
     /// Paste lists as real lists in apps that take formatted text, such as Outlook,
     /// Notes, Teams and Slack. Other text, and other apps, get plain text.
     public var formattedLists = true

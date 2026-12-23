@@ -104,15 +104,15 @@ Two design choices protect the budget:
   2 Mbit/s, so a plan with kept pages is not given up on while it is still going out.
 - With documents, the quick and deep system prompts are written to the prompt cache at
   Start and before they expire. A warm-up carries the tier's own thinking and effort,
-  since both are part of the cached prompt. Quick's, on Sonnet with thinking off, is
-  sent with `max_tokens` 0. Opus always thinks, and with thinking on `max_tokens` is
-  cached too, so Deep's warm-up is the real request, stopped at `message_start`.
+  since both are part of the cached prompt. Sonnet 5.6 and Opus always think, and with
+  thinking on `max_tokens` is cached too, so a warm-up is the real request, stopped at
+  `message_start`. On a model that can turn thinking off it is sent with `max_tokens` 0.
   Checked on the live API on 3 November 2026: the first answer of each tier read the
   whole warm-up from the cache.
 
 Optional, off by default: **draft ahead** (`answers.draftAhead`). When "Them" finishes a
 turn, start generating a suggestion in the background and show it instantly if you press
-the hotkey. On Sonnet 5.5 a draft costs about $0.007, so 100 turns per call is about
+the hotkey. On Sonnet a draft costs about $0.007, so 100 turns per call is about
 70 cents.
 
 ### 2.5 Quick on Sonnet, Deep on Opus, both at low effort
@@ -125,12 +125,25 @@ volunteered them for work and made up times. Sonnet's first word comes about 0.3
 later (0.8 to 0.9 s against 0.55 s), which is worth it. Quick runs with thinking off
 and effort `low`.
 
-Deep runs on Opus 5.5 at effort `low`. Opus always thinks, so for it "off" leaves the
-thinking field out and the effort sets how much. On platform questions it got right
+Sonnet 5.6 cannot turn thinking off, so for it "off" ends the system prompt with a
+request not to think (`ModelProfile.noThinkingRequest`). On 23 December 2026, 14 moments
+of the fixture calls, twice each, gave:
+
+| Quick | First word, median | Slowest | Done, median | Within 1.5 s of the end of speech |
+|---|---|---|---|---|
+| Sonnet 5.5, thinking off | 0.46 s | 3.5 s | 1.6 s | 27 of 28 |
+| Sonnet 5.6, effort `low` | 1.04 s | 2.4 s | 1.8 s | 16 of 28 |
+| Sonnet 5.6, asked not to think | 0.55 s | 1.4 s | 1.5 s | 27 of 28 |
+
+Only Quick asks. A recap was hardly quicker for it and listed a question already answered
+as still open, and dictation was no quicker (0.78 s against 0.76 s).
+
+Deep runs on Opus 5.6 at effort `low`. Opus always thinks, so for it "off" leaves the
+thinking field out and the effort sets how much. On platform questions Opus got right
 details that Sonnet stated wrongly and confidently, such as MT4's IP access list and
-per-manager IP filters. Its first word comes in about 4.4 s, sooner than Sonnet with
-adaptive thinking (about 5 s), and its answers are about 140 words. Every answer logs
-its time to first token, so the choices can be checked against measurements.
+per-manager IP filters. On nine moments of the fixture calls its first word came in 1.9 s
+at the median, against 2.8 s for Opus 5.5, and its answers are about 140 words. Every
+answer logs its time to first token, so the choices can be checked against measurements.
 
 ### 2.6 Prompt caching: what it actually buys here
 The system prompt is about 1.7k tokens with a line about the user, and it has a cache
@@ -294,12 +307,17 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   in one run and not in the next, and the same build called code with a planted bug
   "right so far", which the rules without it caught. It was taken out again.
 - **More effort for the plan and solution** (`answers.deepScreen`, Opus at medium). On
-  the hard kata, one of three solutions at effort low ran correctly on every input and
-  all three at medium, with the first word after 34 to 62 s against 19 to 22 s.
+  the hard kata, one of three of Opus 5.5's solutions at effort low ran correctly on
+  every input and all three at medium, with the first word after 34 to 62 s against 19
+  to 22 s. On an easier task at medium, both of Opus 5.6's solutions ran correctly, with
+  the first word after 7 and 9 s against 12 and 17 s for Opus 5.5.
 - **After the cached prompt.** The picture and its rules go in the last, uncached part of
   the request, so a screen answer reads the same cached system prompt and transcript
-  as any other of its tier. A question's first word comes at about 1 s on a mock screen
-  and 1.5 to 3 s on a real, busier one, where the picture is about 1.2 MB.
+  as any other of its tier. On Sonnet 5.5 a question's first word came at about 1 s on a
+  mock screen and 1.5 to 3 s on a real, busier one, where the picture is about 1.2 MB.
+  Sonnet 5.6 thinks first when the task is hard, though asked not to: eight questions
+  about a coding task took 3.7 s against 1.65 s. All three answers with code ran
+  correctly, against four of five.
 - **The whole display**, scaled to the most the API reads: 2576 px on the long side and
   4,784 patches of 28 px, which is 2383 x 1540 on a MacBook Pro's display. A larger
   picture is scaled down again on arrival. It read as well as the task's window alone,
@@ -407,9 +425,9 @@ words and marks, and one transcript tidied three times gave the same text all th
 times in 13 cases of 27, so the difference is well inside Claude's own. A miss costs the
 head start and nothing else.
 
-Measured through `listener dictate --file` at the speed the clips were spoken, on five
-clips of 3 to 7 s and four of 17 to 31 s, each stopped 0.25 to 1.4 s after its last
-word. Medians, from the stop to the text:
+Measured with Sonnet 5.5 through `listener dictate --file` at the speed the clips were
+spoken, on five clips of 3 to 7 s and four of 17 to 31 s, each stopped 0.25 to 1.4 s
+after its last word. Medians, from the stop to the text:
 
 | Quiet before the stop | Short, at the stop | Short, ahead | Long, at the stop | Long, ahead |
 |---|---|---|---|---|
@@ -426,6 +444,9 @@ against 0.09 s on the short clips, 0.15 against 0.22 s on the long. Stopped 0.12
 the last word, with the pause's transcription still running, the three longest clips
 took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
 
+- **Sonnet 5.6 is quicker still.** Fifteen made-up dictations, three times each, were
+  tidied in 0.76 s at the median against 1.19 s on Sonnet 5.5. It left the last full stop
+  or question mark off chat messages and notes, so the instructions now ask for it.
 - **The cache pays for it.** The instructions are about 1,300 tokens and the same for
   every dictation, so they are cached: a tidy that reads them cost $0.0007 to $0.0013
   where it cost $0.0035 to $0.0047. A request cancelled when speech starts again costs
@@ -510,7 +531,7 @@ ListenerApp   the `listener` executable: the app with no arguments, plus the
                                             |
                                             +--> AnswerLatency: end of speech, STT final, hotkey, response begins, first token, done
  CostTracker: STT seconds per channel + LLM tokens (input, cache read, cache write, output) per model --> UI footer, session.json
- Stop --> Summary (Sonnet 5.5, full transcript) --> summary.md
+ Stop --> Summary (Sonnet 5.6, full transcript) --> summary.md
 ```
 
 Replay feeds WAV files through the same converter-to-chunk path at real-time pace (or
@@ -579,9 +600,9 @@ Rough cost of a one-hour call with Google speech-to-text:
 | Item | Assumption | Cost |
 | --- | --- | --- |
 | Speech-to-text | 2 channels x 60 min x $0.016 | $1.92 (about $1.40 with silence skipping on "Me") |
-| Quick answers, Sonnet 5.5 | 20 per call, about $0.007 each (measured) | $0.13 |
-| Deep answers, Opus 5.5 | 5 per call, about $0.025 each (measured) | $0.13 |
-| Summary, Sonnet 5.5 | 13k input + 1.5k output tokens | $0.04 |
+| Quick answers, Sonnet 5.6 | 20 per call, about $0.007 each (measured on 5.5, same prices) | $0.13 |
+| Deep answers, Opus 5.6 | 5 per call, about $0.025 each (measured on 5.5, same prices) | $0.13 |
+| Summary, Sonnet 5.6 | 13k input + 1.5k output tokens | $0.04 |
 | **Total** | | **about $2.20 per hour, over 85% of it speech-to-text** |
 
 The LLM side is cheap enough that cost should not steer prompt design; latency should.

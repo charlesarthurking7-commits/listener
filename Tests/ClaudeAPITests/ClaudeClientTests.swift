@@ -387,7 +387,7 @@ struct ClaudeClientTests {
         // max_tokens is part of what such a model caches, so the warm-up keeps it.
         let transport = FakeTransport([.openStream(lines: SSE.messageStart(input: 3, cacheWrite: 4100))])
         let deep = ModelRequest(
-            settings: ModelSettings(model: "claude-sonnet-5-5", effort: "medium", thinking: .adaptive, maxTokens: 4000),
+            settings: ModelSettings(model: "claude-sonnet-5-6", effort: "medium", thinking: .adaptive, maxTokens: 4000),
             system: "Be thorough.", cacheSystem: true, user: [PromptBlock("Warm.")])
         let usage = try await client(transport).prewarm(deep)
         #expect(usage == TokenUsage(inputTokens: 3, outputTokens: 1, cacheCreationInputTokens: 4100))
@@ -402,13 +402,13 @@ struct ClaudeClientTests {
     @Test func checkingLooksUpEachModelOnce() async {
         let transport = FakeTransport([.response(status: 200, lines: ["{}"]), .response(status: 200, lines: ["{}"])])
         let problem = await client(transport).check(models: [
-            "claude-sonnet-5-5", "claude-haiku-5-5", "claude-sonnet-5-5",
+            "claude-sonnet-5-6", "claude-haiku-5-5", "claude-sonnet-5-6",
         ])
         #expect(problem == nil)
         #expect(
             transport.requests.map(\.url.absoluteString) == [
                 "https://api.anthropic.com/v1/models/claude-haiku-5-5",
-                "https://api.anthropic.com/v1/models/claude-sonnet-5-5",
+                "https://api.anthropic.com/v1/models/claude-sonnet-5-6",
             ])
     }
 
@@ -418,10 +418,10 @@ struct ClaudeClientTests {
 
         let mistyped = FakeTransport([
             .response(status: 200, lines: ["{}"]),
-            errorResponse(404, type: "not_found_error", message: "model: claude-sonet-5-5"),
+            errorResponse(404, type: "not_found_error", message: "model: claude-sonet-5-6"),
         ])
-        let problem = await client(mistyped).check(models: ["claude-haiku-5-5", "claude-sonet-5-5"])
-        #expect(problem == "There is no Anthropic model called claude-sonet-5-5. Check the model IDs in settings.json.")
+        let problem = await client(mistyped).check(models: ["claude-haiku-5-5", "claude-sonet-5-6"])
+        #expect(problem == "There is no Anthropic model called claude-sonet-5-6. Check the model IDs in settings.json.")
     }
 
     @Test func checkingOfflineSaysNothing() async {

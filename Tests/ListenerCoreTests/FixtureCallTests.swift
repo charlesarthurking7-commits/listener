@@ -226,12 +226,12 @@ struct FixtureCallTests {
         let perMinute = try #require(settings.prices.speechPerMinute["google"])
         #expect(abs(cost.speechCost - 2 * seconds / 60 * perMinute) < 1e-9)
         let haiku = try #require(cost.modelUsage["claude-haiku-5-5"])
-        let sonnet = try #require(cost.modelUsage["claude-sonnet-5-5"])
+        let sonnet = try #require(cost.modelUsage["claude-sonnet-5-6"])
         #expect(cost.modelUsage.count == 2)
         #expect(haiku == answer.usage)
         let prices = settings.prices.models
         #expect(abs(answer.cost - (prices["claude-haiku-5-5"]?.cost(of: haiku) ?? 0)) < 1e-12)
-        #expect(abs(cost.modelCost - answer.cost - (prices["claude-sonnet-5-5"]?.cost(of: sonnet) ?? 0)) < 1e-12)
+        #expect(abs(cost.modelCost - answer.cost - (prices["claude-sonnet-5-6"]?.cost(of: sonnet) ?? 0)) < 1e-12)
         #expect(answer.cost > 0 && cost.modelCost > answer.cost)
         #expect(recorder.costs.last == cost)
 

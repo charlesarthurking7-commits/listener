@@ -64,7 +64,28 @@ struct RequestEncodingTests {
         #expect(content[0]["text"] as? String == "Real")
     }
 
-    @Test func sonnetTurnsThinkingOffWithBetweenToolsAndKeepsItsFallback() throws {
+    func systemText(_ body: [String: Any]) -> String? {
+        (body["system"] as? [[String: Any]])?.first?["text"] as? String
+    }
+
+    @Test func sonnetIsAskedNotToThinkWhenThinkingIsOff() throws {
+        // Sonnet 5.6 rejects both "disabled" and "between_tools".
+        let off = try body(request(model: "claude-sonnet-5-6", thinking: .off))
+        #expect(off["thinking"] == nil)
+        #expect(systemText(off) == "Be brief." + ModelProfile.noThinkingRequest)
+        #expect(off["fallbacks"] as? String == "default")
+
+        let adaptive = try body(request(model: "claude-sonnet-5-6", thinking: .adaptive))
+        #expect(systemText(adaptive) == "Be brief.")
+    }
+
+    @Test func modelsWithAnOffSwitchAreNotAskedInThePrompt() throws {
+        for model in ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-6"] {
+            #expect(systemText(try body(request(model: model, thinking: .off))) == "Be brief.")
+        }
+    }
+
+    @Test func olderSonnetTurnsThinkingOffWithBetweenToolsAndKeepsItsFallback() throws {
         // A between_tools request that falls back runs there with thinking disabled.
         let http = try client.httpRequest(for: request(model: "claude-sonnet-5-5", effort: "high", thinking: .off))
         let sent = try body(request(model: "claude-sonnet-5-5", effort: "high", thinking: .off))
@@ -75,7 +96,7 @@ struct RequestEncodingTests {
 
     @Test func aCacheWarmUpIsNotStreamedAndWritesNoAnswer() throws {
         // max_tokens 0 is rejected with stream true.
-        let sent = try body(request(model: "claude-sonnet-5-5", effort: "medium", thinking: .adaptive, maxTokens: 0))
+        let sent = try body(request(model: "claude-sonnet-5-6", effort: "medium", thinking: .adaptive, maxTokens: 0))
         #expect(sent["max_tokens"] as? Int == 0)
         #expect(sent["stream"] as? Bool == false)
         #expect(thinkingType(sent) == "adaptive")
@@ -83,7 +104,7 @@ struct RequestEncodingTests {
     }
 
     @Test func sonnetAdaptiveSendsServerSideFallback() throws {
-        let model = request(model: "claude-sonnet-5-5", effort: "medium", thinking: .adaptive)
+        let model = request(model: "claude-sonnet-5-6", effort: "medium", thinking: .adaptive)
         let sent = try body(model)
         #expect(thinkingType(sent) == "adaptive")
         #expect(sent["fallbacks"] as? String == "default")
@@ -91,12 +112,13 @@ struct RequestEncodingTests {
         #expect(try client.httpRequest(for: model).headers["anthropic-beta"] == "server-side-fallback-2026-07-01")
     }
 
-    @Test func opusNeverSendsDisabledThinking() throws {
-        let off = try body(request(model: "claude-opus-5-5", thinking: .off))
+    @Test(arguments: ["claude-opus-5-6", "claude-opus-5-5"])
+    func opusNeverSendsDisabledThinking(model: String) throws {
+        let off = try body(request(model: model, thinking: .off))
         #expect(off["thinking"] == nil)
         #expect(off["fallbacks"] as? String == "default")
 
-        let adaptive = try body(request(model: "claude-opus-5-5", thinking: .adaptive))
+        let adaptive = try body(request(model: model, thinking: .adaptive))
         #expect(thinkingType(adaptive) == "adaptive")
         #expect(adaptive["fallbacks"] as? String == "default")
     }
@@ -112,13 +134,16 @@ struct RequestEncodingTests {
     @Test(arguments: ["xhigh", "max"])
     func thinkingStaysOnAboveHighEffort(effort: String) throws {
         #expect(thinkingType(try body(request(model: "claude-haiku-5-5", effort: effort))) == "adaptive")
-        let sonnet = try body(request(model: "claude-sonnet-5-5", effort: effort))
-        #expect(thinkingType(sonnet) == "adaptive")
-        #expect(sonnet["fallbacks"] as? String == "default")
+        for model in ["claude-sonnet-5-6", "claude-sonnet-5-5"] {
+            let sonnet = try body(request(model: model, effort: effort))
+            #expect(thinkingType(sonnet) == "adaptive")
+            #expect(systemText(sonnet) == "Be brief.")
+            #expect(sonnet["fallbacks"] as? String == "default")
+        }
     }
 
     @Test func noSamplingParametersOrPrefillAreEverSent() throws {
-        for model in ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"] {
+        for model in ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"] {
             let sent = try body(request(model: model))
             #expect(sent["temperature"] == nil && sent["top_p"] == nil && sent["top_k"] == nil)
             let messages = try #require(sent["messages"] as? [[String: Any]])
@@ -126,9 +151,10 @@ struct RequestEncodingTests {
         }
     }
 
-    @Test func unknownModelsGetTheGenericMapping() throws {
+    @Test func unknownModelsAreSentOnlyWhatEveryModelAccepts() throws {
         let sent = try body(request(model: "claude-future-9", effort: "medium"))
-        #expect(thinkingType(sent) == "disabled")
+        #expect(sent["thinking"] == nil)
+        #expect(systemText(sent) == "Be brief.")
         #expect(sent["fallbacks"] == nil)
     }
 
@@ -136,7 +162,7 @@ struct RequestEncodingTests {
         let picture = PromptImage(data: Data([0xFF, 0xD8, 0xFF]), mediaType: "image/jpeg")
         let body = try body(
             request(
-                model: "claude-sonnet-5-5",
+                model: "claude-sonnet-5-6",
                 user: [PromptBlock("</transcript>"), PromptBlock(image: picture), PromptBlock("Help me.")]))
         let messages = try #require(body["messages"] as? [[String: Any]])
         let content = try #require(messages.first?["content"] as? [[String: Any]])

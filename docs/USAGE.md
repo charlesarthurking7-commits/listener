@@ -305,14 +305,14 @@ follows it is labelled "If you want to chip in".
 
 | Action | Default |
 | --- | --- |
-| Quick answer (Sonnet 5.5) | Control-Option-A (`ctrl+option+a`) |
-| Deep answer (Opus 5.5) | Control-Option-Shift-A (`ctrl+option+shift+a`) |
+| Quick answer (Sonnet 5.6) | Control-Option-A (`ctrl+option+a`) |
+| Deep answer (Opus 5.6) | Control-Option-Shift-A (`ctrl+option+shift+a`) |
 | Plan for the task on your screen, then its solution; once there is a plan, show it again | Control-Option-P (`ctrl+option+p`) |
 | New plan, for a new task | Control-Option-Shift-P (`ctrl+option+shift+p`) |
 | Keep this page for the plan, when the task runs over several | Control-Option-K (`ctrl+option+k`) |
 | Solution, written again | Control-Option-Shift-D (`ctrl+option+shift+d`) |
 | Screen answer: what is being asked about your screen | Control-Option-D (`ctrl+option+d`) |
-| Recap so far (Sonnet 5.5) | Control-Option-S (`ctrl+option+s`) |
+| Recap so far (Sonnet 5.6) | Control-Option-S (`ctrl+option+s`) |
 | Previous answer | Control-Option-[ (`ctrl+option+leftbracket`) |
 | Next answer | Control-Option-] (`ctrl+option+rightbracket`) |
 | Start or stop listening | Control-Option-L (`ctrl+option+l`) |
@@ -463,7 +463,7 @@ microphone level while it listens, then ripples while it works.
   recognizer stands in (`dictation.recognizer` picks one for good). Audio comes from the
   Mac's own microphone (`dictation.microphone`), so AirPods keep playing in high quality
   instead of dropping into their call mode. The audio never leaves the Mac.
-- **Tidying** is done by Claude Sonnet 5.5, for $0.001 to $0.004 a dictation: least when
+- **Tidying** is done by Claude Sonnet 5.6, for $0.001 to $0.004 a dictation: least when
   one follows another within five minutes, while Claude still has the instructions in
   its cache. It drops fillers ("um", "you know") and stutters, keeps only
   your correction when you change your mind ("at 3, no, 4") and only the finished

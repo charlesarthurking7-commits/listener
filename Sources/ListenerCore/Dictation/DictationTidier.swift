@@ -231,7 +231,9 @@ public struct DictationTidier: Sendable {
             to move the call to Friday?" The recognizer's full stops can make such attempts look like separate \
             sentences; go by the meaning. Questions or points that each say something different all stay.
             - Fix punctuation, capitals and grammar. Recognizers break sentences in the wrong places and \
-            mishear short words ("end" for "and", "two" for "to"); put those right wherever the meaning is clear.
+            mishear short words ("end" for "and", "two" for "to"); put those right wherever the meaning is clear. \
+            Finish every sentence with its full stop or question mark, the last one included and in chat \
+            messages and notes too. Short list items go without one.
             - Write numbers, times, dates, money and percentages the usual way: 3pm, £250, 15%, 2 June.
             - Where the speaker tags someone the way chat apps do, "at" and a name said to address them, write \
             @ and the name: "at Ed, can you check this" becomes "@Ed, can you check this", and "thanks for this, \

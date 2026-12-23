@@ -72,9 +72,9 @@ struct CallViewStateTests {
 
     @Test func anAnswerAskedWithTheScreenSaysWhatFor() {
         var state = listening()
-        state.apply(.answerStarted(id: 1, tier: .quick, model: "claude-sonnet-5-5"), now: start)
+        state.apply(.answerStarted(id: 1, tier: .quick, model: "claude-sonnet-5-6"), now: start)
         #expect(state.answer?.screen == nil)
-        state.apply(.answerStarted(id: 2, tier: .deep, model: "claude-opus-5-5", screen: .plan), now: start)
+        state.apply(.answerStarted(id: 2, tier: .deep, model: "claude-opus-5-6", screen: .plan), now: start)
         #expect(state.answer?.id == 2 && state.answer?.screen == .plan)
     }
 

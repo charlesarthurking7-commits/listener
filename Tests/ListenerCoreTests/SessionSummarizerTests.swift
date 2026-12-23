@@ -31,7 +31,7 @@ struct SessionSummarizerTests {
         let updated = try SessionStore.readRecord(in: store.directory)
         #expect(updated.summaryFile == "summary.md")
         #expect(updated.cost.speechCost == 0.1)
-        #expect(updated.cost.modelUsage["claude-sonnet-5-5"] == TokenUsage(inputTokens: 1_200, outputTokens: 40))
+        #expect(updated.cost.modelUsage["claude-sonnet-5-6"] == TokenUsage(inputTokens: 1_200, outputTokens: 40))
         #expect(updated.cost.modelCost > 0)
     }
 

@@ -4,7 +4,7 @@ import Testing
 
 struct CostTrackerTests {
     private let haiku = PriceTable.standard.models["claude-haiku-5-5"]!
-    private let sonnet = PriceTable.standard.models["claude-sonnet-5-5"]!
+    private let sonnet = PriceTable.standard.models["claude-sonnet-5-6"]!
 
     @Test func haikuAppliesEveryRate() {
         var tracker = CostTracker(prices: .standard, speechProvider: "google")
@@ -57,7 +57,7 @@ struct CostTrackerTests {
         tracker.addSpeech(seconds: 30, speaker: .them)
         tracker.addModelUsage(TokenUsage(inputTokens: 6_000, outputTokens: 150), model: "claude-haiku-5-5")
         tracker.addModelUsage(TokenUsage(inputTokens: 1_000, cacheReadInputTokens: 5_000), model: "claude-haiku-5-5")
-        tracker.addModelUsage(TokenUsage(inputTokens: 6_000, outputTokens: 400), model: "claude-sonnet-5-5")
+        tracker.addModelUsage(TokenUsage(inputTokens: 6_000, outputTokens: 400), model: "claude-sonnet-5-6")
 
         let summary = tracker.summary
         #expect(summary.speechSeconds == ["Them": 120, "Me": 30])

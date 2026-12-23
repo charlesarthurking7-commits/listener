@@ -35,7 +35,7 @@ final class SettingsLoaderTests {
         #expect(haiku.input == 0.2)
         #expect(haiku.output == 0.5)
         #expect(haiku.longPromptThreshold == 100_000)
-        #expect(settings.prices.models["claude-sonnet-5-5"] == PriceTable.standard.models["claude-sonnet-5-5"])
+        #expect(settings.prices.models["claude-sonnet-5-6"] == PriceTable.standard.models["claude-sonnet-5-6"])
     }
 
     @Test func nullClearsAnOptionalSetting() throws {
