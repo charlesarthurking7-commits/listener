@@ -85,7 +85,7 @@ same from the terminal.
 
 ## Dictation, in any app
 
-<img src="docs/images/insights.png" width="900" alt="The Insights page in dark mode: words dictated, words per minute against typing, time saved, the apps dictated into, a streak with a square for each day, and the last 30 days of calls">
+<img src="docs/images/insights.png" width="900" alt="The Insights page in dark mode: words dictated, time saved and the streak, then a bar for each day, speed against typing, the apps dictated into, and the last 30 days of calls">
 
 Press fn twice, speak, and press fn again. The words are recognised on the Mac by
 Parakeet Ultra on the Neural Engine, then tidied by Claude for the app you are typing
