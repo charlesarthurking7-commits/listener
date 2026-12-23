@@ -46,14 +46,19 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard let button = statusItem.button else {
             return
         }
-        let glyph = Self.mark(filled: listening)
-        let image = hiddenFromSharing ? Self.withDot(glyph) : glyph
-        image.isTemplate = true
         let state = [listening ? "listening" : "not listening", hiddenFromSharing ? "hidden from screen sharing" : nil]
             .compactMap { $0 }.joined(separator: ", ")
+        let image = Self.icon(listening: listening, hiddenFromSharing: hiddenFromSharing)
         image.accessibilityDescription = "Listener, \(state)"
         button.image = image
         button.toolTip = "Listener: \(state)"
+    }
+
+    static func icon(listening: Bool, hiddenFromSharing: Bool) -> NSImage {
+        let glyph = mark(filled: listening)
+        let image = hiddenFromSharing ? withDot(glyph) : glyph
+        image.isTemplate = true
+        return image
     }
 
     /// The app icon's L and cursor, on whole points so it is sharp on any display: alone,

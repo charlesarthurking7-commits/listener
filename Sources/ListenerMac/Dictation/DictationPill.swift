@@ -31,7 +31,7 @@ final class DictationPill: NSPanel {
         hasShadow = false
         // The capsule is dark over any app, so its colours are always dark mode's.
         appearance = NSAppearance(named: .darkAqua)
-        let host = FirstClickHostingView(rootView: DictationPillView(controller: controller))
+        let host = FirstClickHostingView(rootView: LivePill(controller: controller))
         host.safeAreaRegions = []
         contentView = host
         follow()
@@ -94,8 +94,20 @@ final class DictationPill: NSPanel {
     }
 }
 
-private struct DictationPillView: View {
+private struct LivePill: View {
     let controller: DictationController
+
+    var body: some View {
+        DictationPillView(phase: controller.phase, level: controller.level) {
+            controller.undoLearned()
+        }
+    }
+}
+
+struct DictationPillView: View {
+    let phase: DictationController.Phase
+    let level: Double
+    let undo: () -> Void
     /// What the capsule showed last, kept while it fades out so it does not collapse.
     @State private var shown = DictationController.Phase.idle
     /// When this dictation began, for the time beside the bars.
@@ -114,7 +126,7 @@ private struct DictationPillView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, PillLayout.bottomGap)
             .animation(.snappy(duration: 0.2), value: shown)
-            .onChange(of: controller.phase, initial: true) { old, phase in
+            .onChange(of: phase, initial: true) { old, phase in
                 if phase == .listening, old != .listening {
                     listeningSince = Date()
                 }
@@ -132,7 +144,7 @@ private struct DictationPillView: View {
                     .fill(Theme.recording)
                     .frame(width: 6, height: 6)
                     .background(Circle().fill(Theme.recording.opacity(0.25)).frame(width: 12, height: 12))
-                LevelBars(level: controller.level)
+                LevelBars(level: level)
                 TimelineView(.periodic(from: listeningSince, by: 1)) { context in
                     Text(DisplayFormat.clock(context.date.timeIntervalSince(listeningSince)))
                         .font(.geistMono(11.5))
@@ -143,7 +155,7 @@ private struct DictationPillView: View {
             .accessibilityLabel("Dictating")
         case .working:
             HStack(spacing: 10) {
-                RippleBars(isRippling: controller.phase == .working)
+                RippleBars(isRippling: phase == .working)
                 note("Tidying", quiet: true)
             }
             .accessibilityElement()
@@ -157,17 +169,15 @@ private struct DictationPillView: View {
                     .foregroundStyle(Theme.ready)
                 note(
                     "Added \u{201C}\(term.count > 24 ? term.prefix(23) + "\u{2026}" : term)\u{201D} to your dictionary")
-                Button("Undo") {
-                    controller.undoLearned()
-                }
-                .buttonStyle(.plain)
-                .font(.geist(12, .medium))
-                .foregroundStyle(Theme.accentText)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(Color.white.opacity(0.08), in: Capsule())
-                .padding(.trailing, -9)
-                .accessibilityHint("Forgets the word again")
+                Button("Undo", action: undo)
+                    .buttonStyle(.plain)
+                    .font(.geist(12, .medium))
+                    .foregroundStyle(Theme.accentText)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .padding(.trailing, -9)
+                    .accessibilityHint("Forgets the word again")
             }
         }
     }
@@ -188,7 +198,7 @@ private enum PillLayout {
 }
 
 /// Takes the click that lands on Undo even though the panel is never key.
-private final class FirstClickHostingView: NSHostingView<DictationPillView> {
+private final class FirstClickHostingView: NSHostingView<LivePill> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }

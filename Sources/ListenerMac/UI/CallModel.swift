@@ -742,6 +742,12 @@ final class CallModel {
         }
     }
 
+    /// Puts a made-up call on screen, for pictures of the windows.
+    func show(_ state: CallViewState) {
+        self.state = state
+        publish()
+    }
+
     /// Copies whatever changed in `state` into the observed slices.
     private func publish() {
         throttle.didUpdate(at: ProcessInfo.processInfo.systemUptime)

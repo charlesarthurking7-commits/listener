@@ -23,6 +23,9 @@ enum Main {
         if let demo = command as? DemoCommand {
             demo.launchApp()
         }
+        if let snapshot = command as? SnapshotCommand {
+            snapshot.launchApp()
+        }
 
         Task {
             await ListenerCommand.main(Array(arguments))
