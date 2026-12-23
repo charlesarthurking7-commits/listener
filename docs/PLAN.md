@@ -278,7 +278,9 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   plan.
 - **The solution is written in the background.** On a hard kata it took over a minute,
   and a new request used to cancel the answer in flight. It now keeps going whatever
-  else is asked, and never takes the card from the plan being read.
+  else is asked, and never takes the card from the plan being read. A plan carries on in
+  the same way when another answer takes the card (23 December 2026): with 7 to 9 s before
+  its first word, a quick answer asked for meanwhile used to end it, and its solution.
 - **The plan and solution stay for the whole call.** Other answers are shown back to the
   model for five minutes; a question about the solution can come half an hour later.
 - **Pages kept for the plan.** A task is often longer than one screen, with its data in
@@ -290,6 +292,9 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   picture is named in the request ("Kept page 1:", "My screen now:"). On pictures the
   size of a real screen (1.1 MB), two kept pages moved the start of the response from
   1.5 s to 4.4 s after the press.
+- **A solution written again is sent the plan's own screen too**, as one more kept page.
+  The task is often no longer on the screen by then, and without it the solution had only
+  the plan's words to go by.
 - **A question goes without the kept pages**, so it stays quick, and learns what they
   said from the plan and solution. On its own that made it call the README's rules "my
   assumption" in four follow-ups of four; told that the plan and solution were written
@@ -322,6 +327,15 @@ on a 2560x1440 display), with the real prompt and an interview call type:
   4,784 patches of 28 px, which is 2383 x 1540 on a MacBook Pro's display. A larger
   picture is scaled down again on arrival. It read as well as the task's window alone,
   and needs no choosing.
+- **Large displays stay legible, so there is no cropping, tiling or text recognition.**
+  Checked on 23 December 2026 with random code at 12 px and figures at 13 px, drawn in
+  Chromium, scaled as the app does and read back by Opus 5.6. Every one of the 23 to 52
+  code words and 84 figures was right on a 5K or 6K display, on a 4K one without scaling,
+  and on one 5120 px wide (0.5 px sent for each point). One figure in 84 was misread at
+  3440 px. The 4K one was read whole, the others from a part of the picture at the size
+  sent. Not checked: Sonnet, which answers questions, and macOS's own text rendering.
+- **The display with the front window**, not the largest: a call can fill one display while
+  the task is in a smaller window of the same browser on another.
 - **No plan without the picture.** A question or a solution whose picture cannot be taken
   goes from the transcript and says so. A plan fails instead, with the reason: written
   blind it was a guess that stayed the call's plan, with a solution built on it and the
@@ -331,6 +345,9 @@ on a 2560x1440 display), with the real prompt and an interview call type:
 - **JPEG at quality 0.95.** At 0.85 the model misread the syntax-coloured code in four
   answers of six; at 0.95 in none of six, the same as PNG, which is several times larger
   once a screen has photos or video on it.
+- **Tasks that are not code, and tasks cut off.** The solution's rules spoke only of code,
+  and nothing asked the plan to say that part of the task was out of view. Both now have a
+  rule. Neither has been measured yet: `Fixtures/README.md` says how.
 - No draft ahead for these, since a draft would mean picturing the screen unasked. The
   picture is not saved with the call.
 
@@ -407,13 +424,17 @@ is to ask sooner: people finish speaking some while before they press fn.
 - **At each pause**, 100 ms of quiet after speech, Parakeet transcribes the audio so far
   on a recognizer of its own. If no sound came while it did, those words go to Claude
   (`TidyAhead`). Speech starting again cancels the request.
-- **At the stop** the whole recording is transcribed, and that transcript decides. If it
-  has the words the pause had, capitals and sentence punctuation aside, and the cursor
-  is where it was, the pause's text is typed when it arrives. Otherwise the words are
-  tidied afresh, in what is left of the time a tidy is allowed.
+- **At the stop**, if there has been nothing but quiet since the pause, its words are all
+  there is to hear, and they stand. Quiet is judged more strictly than speech is: any
+  sound 12 dB above the room counts, so a word too soft to start a turn is not lost, and
+  only 60 ms of it is let by, for the click of fn itself. A transcription still running is
+  waited for rather than started again.
+- **Otherwise** the whole recording is transcribed, and that transcript decides. If it has
+  the words the pause had, capitals and sentence punctuation aside, and the cursor is
+  where it was, the pause's text is typed when it arrives. If not, the words are tidied
+  afresh, in what is left of the time a tidy is allowed.
 
-So what is typed is always a tidy of the words the whole recording gave, and the pause's
-transcript only has to predict them. It does: 40 fixture clips cut 0.12 and 0.25 s after
+The pause's transcript is as good as the stop's: 40 fixture clips cut 0.12 and 0.25 s after
 the last word, each against the same clip with 0.45 to 1.4 s of quiet or a key click at
 the end, had the same words in 296 of 320 pairs, and the same text, character for
 character, in 251. Neither version is the better one. Against the scripts, with
@@ -422,8 +443,7 @@ punctuation counted, the short tails made 9.5 to 9.7% errors and the long ones 9
 text had 174 errors to the stop's 188. Tidied three times each, the 20 distinct pairs
 came out with 68.7 errors from the pause's transcript and 68.3 from the stop's in 808
 words and marks, and one transcript tidied three times gave the same text all three
-times in 13 cases of 27, so the difference is well inside Claude's own. A miss costs the
-head start and nothing else.
+times in 13 cases of 27, so the difference is well inside Claude's own.
 
 Measured with Sonnet 5.5 through `listener dictate --file` at the speed the clips were
 spoken, on five clips of 3 to 7 s and four of 17 to 31 s, each stopped 0.25 to 1.4 s
@@ -457,6 +477,21 @@ took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
 - **Abandoned requests are counted.** A request is paid for once the model has read the
   prompt, which `ModelEvent.started` reports with the tokens read, so the cost of a
   dictation that is typed includes the tries that came to nothing.
+- **The cursor is where it was** if the 60 characters either side of it are the same. The
+  whole 500 had to be, with the window's title, until 23 December: a terminal redraws a
+  spinner, a clock or its title many times a second, and each threw the early text away.
+  With no text beside the cursor, the title's words still have to match.
+- **Nothing said is lost.** If the recognizer fails at the stop, or comes back with
+  nothing, the last pause's words are typed. The microphone closes at the stop even while
+  the recognizer is still opening, so what is said after the press isn't typed. Where a
+  long dictation's stretches join, a word heard twice is kept once, as in imports.
+- **fn acts sooner.** The second press starts dictation as it goes down, not as it comes
+  up, and is taken back if another key joins it. A press held too long to be a tap also
+  stops dictation, where it used to be ignored.
+- **The times are logged.** Each dictation logs its settling and typing times, the quiet
+  before the stop and how soon the microphone gave its first sound.
+  `listener dictate --benchmark Fixtures` dictates every fixture line the same way each
+  time, stopped after 0.25 to 1.4 s of quiet, and reports the medians and word errors.
 - **A slow front app is asked once.** The cursor's surroundings are read at each pause,
   2 to 6 ms on the main thread. An app that takes over 50 ms is not asked again until
   the stop.
@@ -466,7 +501,52 @@ took 1.66 s against 1.61 s, inside the 0.3 s Claude's own time varies by.
   took 1.43 to 1.74 s); transcribing only the audio since the last pause and joining
   the pieces (the same words as the whole in 3 clips of 9); typing the words as heard
   and replacing them with the tidied text (most dictation goes into a terminal, which
-  can't dependably take text back); a faster model; stopping by itself after a silence.
+  can't dependably take text back); a faster model; stopping by itself after a silence;
+  waiting at the stop for the microphone's last 100 ms (Parakeet v3 on a Linux CPU heard
+  the last word of 35 fixture clips the same in 29 to 32 when they were cut off up to
+  100 ms before its end, and in 32 with 1.4 s of quiet after it); typing a short clean sentence without
+  asking Claude (rules strict enough to be safe let through 4 of those 35, and one of the
+  4 read "happen again to morrow").
+
+### 2.15 The interface: one sheet in a frame
+
+Four earlier looks (indigo with hairlines, hairline cards with monospaced figures, white
+tiles on grey, an ink sidebar with a saturated blue) had the same fault: a box around
+everything, so nothing stood out, and a colour that meant "button". This one is meant to
+read like an instrument: calm, exact, and lit only where something is happening.
+
+- **One surface.** The main window is a solid frame, which is also the sidebar, around one
+  sheet that holds everything. No cards or tiles, and no icon in a tinted square. A page is
+  one column with a margin: a part's name in the margin, its content beside it
+  (`MarginLayout`). Where the page is narrow the name goes above.
+- **Structure from type and space.** The system face throughout: it is drawn for these
+  sizes on a Mac's screen and covers every language a call can be in. Figures are set wide, so data
+  reads as a readout. A line is drawn only between rows of one list.
+- **Three colours, one meaning each.** Cyan is the user's side: what they said, what is
+  theirs to do, what they could say next. Red is recording, and nothing else. Amber is a
+  problem. Buttons are the text colour, ticks and "ready" are grey.
+- **A call has a picture.** Two rows of bars, the user above the line and the others below,
+  one shape for the app icon, the menu bar, the live meter and each saved call's page.
+- **The answer is the floating window.** One pane with no card inside it: a line that says
+  audio is being captured, a line of the six answers, then the words at 17 pt. On glass the
+  words get a ground of their own, because the glass alone goes mid-grey over a dark page.
+- **Motion says what changed.** 0.14 s for a state, a 0.28 s spring for a move, nothing for
+  decoration. The three things that keep moving (recording light, live meter, placeholder)
+  are Core Animation layers, so they cost the main thread nothing.
+
+| Token (`Theme.swift`) | Values |
+| --- | --- |
+| Surfaces | `frame`, `sheet`, `field` for anything typed in, `hover` and `selection` washes, `reading` behind words on glass |
+| Text | `text`, `secondaryText`, `tertiaryText`, each at least 4.5:1 on every surface it is used on; `onInk` on a filled button |
+| Meaning | `accent`/`accentText`, `otherSide`, `recording`, `warning`, `found` |
+| Type | 26 display, 15 heading, 17 answer, 14 prose, 13 row, 12 detail, 11 small; readouts 30 and 19, expanded |
+| Space | 52 bar, 32 page inset, 120 margin and 20 gap, 760 page width, 300 list, 204 sidebar |
+| Shape | 8 rows and fields, capsules for buttons, 18 floating window, 16 sheet (8 before macOS 26) |
+
+`Buttons.swift`, `Controls.swift` and `PageLayout.swift` hold the parts every view is made
+from. `listener snapshot <folder>` pictures every screen and state, light and dark, from
+the app's own windows with invented data; CI keeps them as the `screens` artifact, and a
+change to a view is judged on those, not on the code.
 
 ## 3. Architecture
 

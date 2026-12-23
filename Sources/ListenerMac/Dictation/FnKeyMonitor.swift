@@ -47,9 +47,9 @@ final class FnKeyMonitor {
         }
     }
 
-    /// The single tap just reported was used, so it cannot also start a double tap.
-    func actedOnSingleTap() {
-        detector.actedOnSingleTap()
+    /// The tap or hold just reported was used, so it cannot also start a double tap.
+    func actedOnTap() {
+        detector.actedOnTap()
     }
 
     private func installTap() -> Bool {
@@ -86,29 +86,33 @@ final class FnKeyMonitor {
             }
         case .flagsChanged:
             guard keyCode == kVK_Function else {
-                _ = detector.handle(.otherKey, at: now)
+                detect(.otherKey, at: now)
                 return
             }
             guard flags.contains(.maskSecondaryFn) else {
-                if let tap = detector.handle(.fnUp, at: now) {
-                    Log.dictation.debug("fn \(tap == .double ? "double tap" : "tap", privacy: .public)")
-                    onSignal(.tap(tap))
-                }
+                detect(.fnUp, at: now)
                 return
             }
-            _ = detector.handle(.fnDown, at: now)
+            detect(.fnDown, at: now)
             if !flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty {
-                _ = detector.handle(.otherKey, at: now)
+                detect(.otherKey, at: now)
             }
         case .keyDown:
             if let input = FnTapDetector.input(forKeyDown: Int(keyCode)) {
-                _ = detector.handle(input, at: now)
+                detect(input, at: now)
             }
             if keyCode == kVK_Escape {
                 onSignal(.escape)
             }
         default:
             break
+        }
+    }
+
+    private func detect(_ input: FnTapDetector.Input, at time: TimeInterval) {
+        if let tap = detector.handle(input, at: time) {
+            Log.dictation.debug("fn \(String(describing: tap), privacy: .public)")
+            onSignal(.tap(tap))
         }
     }
 }

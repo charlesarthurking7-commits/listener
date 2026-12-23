@@ -59,6 +59,18 @@ struct RecordingTurnsTests {
         #expect(turns.map(\.text) == ["conditional money, Softbank"])
     }
 
+    @Test func aTextIsOnlyRebuiltWhenAWordWasHeardTwice() {
+        let once = [
+            TimedToken(text: " more", start: 14.2, end: 14.5), TimedToken(text: " money", start: 14.6, end: 15.0),
+        ]
+        #expect(RecordingTurns.textWithoutSeamCopies(of: once) == nil)
+        let twice =
+            once + [
+                TimedToken(text: " money", start: 14.8, end: 15.1), TimedToken(text: ".", start: 15.1, end: 15.2),
+            ]
+        #expect(RecordingTurns.textWithoutSeamCopies(of: twice) == "more money.")
+    }
+
     @Test func aWordSaidTwiceIsKeptTwice() {
         let turns = RecordingTurns.turns(from: [
             TimedToken(text: " very,", start: 10, end: 10.3),

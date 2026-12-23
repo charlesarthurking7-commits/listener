@@ -97,6 +97,11 @@ final class ImportsModel {
         startNext()
     }
 
+    /// Puts made-up imports on screen, for pictures of the list.
+    func show(_ queue: ImportQueue) {
+        self.queue = queue
+    }
+
     /// Holds imports when a call starts and lets them go on when it ends.
     private func followCall() {
         withObservationTracking {

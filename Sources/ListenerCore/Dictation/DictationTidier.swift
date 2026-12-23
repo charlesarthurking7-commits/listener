@@ -20,6 +20,33 @@ public struct DictationTarget: Sendable, Equatable {
         self.textBeforeCursor = textBeforeCursor
         self.textAfterCursor = textAfterCursor
     }
+
+    /// Characters either side of the cursor that say it is where it was.
+    private static let nearby = 60
+
+    /// Whether the cursor is still where `other` had it, so text tidied for one place fits
+    /// the other. Only the text next to the cursor has to be the same: a terminal redraws
+    /// a spinner or a clock a few lines up, and its title, many times a second. With
+    /// nothing written there, the window's title is all that tells one place from another.
+    func isSamePlace(as other: DictationTarget) -> Bool {
+        guard appName == other.appName, bundleID == other.bundleID else {
+            return false
+        }
+        guard textBesideCursor == other.textBesideCursor else {
+            return false
+        }
+        let hasText = textBesideCursor.contains { !$0.allSatisfy(\.isWhitespace) }
+        return hasText || Self.words(inTitle: windowTitle) == Self.words(inTitle: other.windowTitle)
+    }
+
+    private var textBesideCursor: [Substring] {
+        [(textBeforeCursor ?? "").suffix(Self.nearby), (textAfterCursor ?? "").prefix(Self.nearby)]
+    }
+
+    /// A title's words, without the counts and symbols apps animate: "(2) Inbox", "✳ Build".
+    private static func words(inTitle title: String?) -> [Substring] {
+        (title ?? "").split { !$0.isLetter }
+    }
 }
 
 /// Turns what the speech recognizer heard into the text the speaker meant to type, the
@@ -47,6 +74,8 @@ public struct DictationTidier: Sendable {
     public var aboutMe: String
     /// Words learned from the speaker's corrections, from `LearnedDictionary.promptTerms`.
     public var learned: [String]
+    /// The time the shortest dictation is given. Longer ones get more.
+    var shortestLimit = Duration.seconds(4)
 
     public init(
         model: (any LanguageModelProvider)?, settings: DictationSettings, aboutMe: String, learned: [String] = []
@@ -58,7 +87,7 @@ public struct DictationTidier: Sendable {
     }
 
     public func tidy(_ heard: String, for target: DictationTarget) async -> Result {
-        await tidy(heard, for: target, within: Self.timeLimit(for: heard))
+        await tidy(heard, for: target, within: timeLimit(for: heard))
     }
 
     func tidy(_ heard: String, for target: DictationTarget, within limit: Duration) async -> Result {
@@ -110,8 +139,8 @@ public struct DictationTidier: Sendable {
     }
 
     /// Long enough for the model to write the whole thing out again, at its slowest.
-    static func timeLimit(for heard: String) -> Duration {
-        .seconds(4) + .milliseconds(30 * wordCount(heard))
+    func timeLimit(for heard: String) -> Duration {
+        shortestLimit + .milliseconds(30 * Self.wordCount(heard))
     }
 
     /// The text to type from the model's reply, or nil when the reply cannot be a tidied
@@ -208,6 +237,7 @@ public struct DictationTidier: Sendable {
             settings: settings.model,
             system: system(settings: settings, aboutMe: aboutMe, learned: learned),
             cacheSystem: true,
+            isUrgent: true,
             user: [PromptBlock(targetSection(target) + "<transcript>\n\(heard)\n</transcript>")]
         )
     }

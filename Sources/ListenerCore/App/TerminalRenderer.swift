@@ -63,14 +63,13 @@ public struct TerminalRenderer: Sendable {
             return output + "\n" + paint(title, .boldGreen) + paint(" (\(model))", .dim) + "\n"
         case .answerText(let id, let delta):
             return id == streamingAnswer ? delta : ""
-        case .answerFinished(let record) where record.screenAsk == .solution:
+        case .answerFinished(let record) where record.id != streamingAnswer:
+            // Written in the background: a solution, or a plan another answer took over from.
             let lead = streamingAnswer != nil ? "\n" : clearLiveLine()
-            let title = paint(HotkeyAction.solution.title, .boldGreen) + paint(" (\(record.model))", .dim)
+            let action = record.screenAsk?.hotkeyAction ?? record.tier.hotkeyAction
+            let title = paint(action.title, .boldGreen) + paint(" (\(record.model))", .dim)
             return lead + "\n" + title + "\n" + record.text + "\n\n" + (streamingAnswer == nil ? showLiveLine() : "")
         case .answerFinished(let record):
-            guard record.id == streamingAnswer else {
-                return ""
-            }
             streamingAnswer = nil
             var facts = ["first token \(DisplayFormat.latency(milliseconds: record.latency.hotkeyToFirstToken))"]
             if let done = record.latency.hotkeyToDone {
@@ -84,10 +83,14 @@ public struct TerminalRenderer: Sendable {
                 facts.append(error)
             }
             return "\n" + paint(facts.joined(separator: ", "), .dim) + "\n\n" + releaseHeldBack()
-        case .answerFailed(let id, let message):
-            guard id == streamingAnswer else {
+        case .answerFailed(let id, let message) where id != streamingAnswer:
+            guard message != CallSession.cancelledMessage else {
                 return ""
             }
+            let lead = streamingAnswer != nil ? "\n" : clearLiveLine()
+            return lead + paint("Answer failed: \(message)", .red) + "\n"
+                + (streamingAnswer == nil ? showLiveLine() : "")
+        case .answerFailed(_, let message):
             streamingAnswer = nil
             return "\n" + paint("Answer failed: \(message)", .red) + "\n\n" + releaseHeldBack()
         case .cost(let summary):

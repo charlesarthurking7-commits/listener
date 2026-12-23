@@ -5,7 +5,9 @@
 /// first word is not lost while the model loads.
 ///
 /// With a recognizer that can say what it has heard so far, the recorder also reports
-/// the words at each pause, so they can be tidied before the speaker presses stop.
+/// the words at each pause, so they can be tidied before the speaker presses stop. When
+/// nothing but quiet follows the last pause, its words are all there is to hear and the
+/// stop has nothing to wait for.
 public actor DictationRecorder {
     public struct Heard: Sendable, Equatable {
         public var text: String
@@ -19,6 +21,9 @@ public actor DictationRecorder {
     /// Past this the words so far are no longer transcribed at each pause: it would take
     /// most of a second each time, and few pauses last that long.
     static let longestHeardEarly = 120.0
+    /// As few frames of sound as this after a pause are a key, fn itself most of all, and
+    /// never a word.
+    static let longestClick = 3
 
     private let source: any AudioCaptureSource
     private let speech: any SpeechToTextProvider
@@ -34,8 +39,19 @@ public actor DictationRecorder {
     private var onSpeech: (@Sendable () async -> Void)?
     /// Words have been said that no pause has reported yet.
     private var hasUnheardWords = false
-    private var isHearingSoFar = false
+    /// The transcription a pause has started, and `voice.soundFrames` when it was.
+    private var hearing: (task: Task<Void, Never>, soundFrames: Int)?
+    /// The words the last pause reported, and `voice.soundFrames` when they were asked for.
+    private var heardAtPause: (words: String, soundFrames: Int)?
     private var isOver = false
+
+    /// When the microphone delivered its first sound, for timing how soon it opens.
+    public private(set) var firstSoundAt: ContinuousClock.Instant?
+    private var lastWordEnd: Double?
+    /// Seconds of audio after the last word.
+    public var secondsAfterLastWord: Double? {
+        (voice.isSpeaking ? voice.lastLoudAt : lastWordEnd).map { voice.position - $0 }
+    }
 
     public init(source: any AudioCaptureSource, speech: any SpeechToTextProvider) {
         self.source = source
@@ -59,6 +75,10 @@ public actor DictationRecorder {
             onLevel(LevelMeter.rmsDBFS(chunk.samples))
             audio.yield(chunk)
         }
+        // A source can't be stopped until it has started.
+        if isOver {
+            source.stop()
+        }
         let stream: any SpeechStream
         do {
             stream = try await speech.openStream(for: .me)
@@ -75,71 +95,112 @@ public actor DictationRecorder {
         sending = Task {
             for await chunk in chunks {
                 try await stream.send(chunk)
-                if let early {
-                    await self.listenForPause(in: chunk, of: early)
-                }
+                await self.listen(to: chunk, early: early)
             }
         }
         return info
     }
 
-    /// Stops capturing and waits for the recognizer to settle what it has heard.
-    public func finish() async -> Heard {
+    /// Stops the microphone, so nothing said from now on is heard, even while the
+    /// recognizer is still opening and `finish()` has to wait for it.
+    public func stopListening() {
         isOver = true
         source.stop()
         audio?.finish()
+    }
+
+    /// Stops capturing and waits for the recognizer to settle what it has heard.
+    public func finish() async -> Heard {
+        stopListening()
         do {
             try await sending?.value
         } catch {
             note(error)
         }
+        // A pause's transcription under way will be done before one started now.
+        if let hearing, hasBeenQuiet(since: hearing.soundFrames) {
+            await hearing.task.value
+        }
+        if problem == nil, let heardAtPause, hasBeenQuiet(since: heardAtPause.soundFrames) {
+            discardStream()
+            return Heard(text: heardAtPause.words)
+        }
         await stream?.finish()
         await receiving?.value
-        return Heard(text: finals.joined(separator: " "), problem: problem)
+        var text = finals.joined(separator: " ")
+        if text.isEmpty, let heardAtPause {
+            text = heardAtPause.words
+        }
+        return Heard(text: text, problem: problem)
+    }
+
+    private func hasBeenQuiet(since soundFrames: Int) -> Bool {
+        voice.soundFrames - soundFrames <= Self.longestClick
     }
 
     /// Stops at once and throws away what was heard.
     public func cancel() {
-        isOver = true
+        stopListening()
         onPause = nil
-        source.stop()
-        audio?.finish()
         sending?.cancel()
+        discardStream()
+    }
+
+    /// Closes the stream without waiting for words nobody will read.
+    private func discardStream() {
+        receiving?.cancel()
         if let stream {
             Task { await stream.finish() }
         }
     }
 
-    private func listenForPause(in chunk: AudioChunk, of stream: any EarlySpeechStream) async {
+    private func listen(to chunk: AudioChunk, early: (any EarlySpeechStream)?) async {
+        if firstSoundAt == nil, chunk.samples.contains(where: { $0 != 0 }) {
+            firstSoundAt = chunk.capturedAt - SampleClock.duration(ofSamples: chunk.samples.count)
+        }
         for change in voice.process(chunk.samples) {
             switch change {
-            case .speechStarted: await onSpeech?()
-            case .speechEnded: hasUnheardWords = true
+            case .speechStarted:
+                if early != nil {
+                    await onSpeech?()
+                }
+            case .speechEnded(let end):
+                lastWordEnd = end
+                hasUnheardWords = true
             }
         }
+        if let early {
+            hearPause(with: early)
+        }
+    }
+
+    private func hearPause(with stream: any EarlySpeechStream) {
         let quietMs = Int(((voice.position - voice.lastLoudAt) * 1000).rounded())
         let isPaused = !voice.isSpeaking && quietMs >= Self.pauseMs
-        guard hasUnheardWords, isPaused, !isHearingSoFar, !isOver, voice.position < Self.longestHeardEarly else {
+        guard hasUnheardWords, isPaused, hearing == nil, !isOver, voice.position < Self.longestHeardEarly else {
             return
         }
-        isHearingSoFar = true
-        Task { await self.hearSoFar(stream) }
+        let (position, soundFrames) = (voice.position, voice.soundFrames)
+        hearing = (Task { await self.hearSoFar(stream, until: position, soundFrames) }, soundFrames)
     }
 
     /// Transcribes the audio so far and reports it, unless a sound came in the meantime:
     /// then these are not all the words, and the next quiet moment tries again.
-    private func hearSoFar(_ stream: any EarlySpeechStream) async {
-        defer { isHearingSoFar = false }
-        let began = voice.position
+    private func hearSoFar(_ stream: any EarlySpeechStream, until position: Double, _ soundFrames: Int) async {
+        defer { hearing = nil }
         guard let words = try? await stream.heardSoFar() else {
             // Asked again once more has been said, not at every chunk of this pause.
             hasUnheardWords = false
             return
         }
-        guard voice.lastLoudAt <= began else {
+        // Once the dictation is over, a click can't turn out to be the start of a word.
+        guard voice.lastLoudAt <= position || (isOver && hasBeenQuiet(since: soundFrames)) else {
             return
         }
         hasUnheardWords = false
+        if !words.isEmpty {
+            heardAtPause = (words, soundFrames)
+        }
         await onPause?(words)
         // Speech that began while the pause was being reported was announced too soon.
         if voice.isSpeaking {

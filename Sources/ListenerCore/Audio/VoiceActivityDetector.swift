@@ -27,9 +27,17 @@ public struct VoiceActivityDetector: Sendable {
     public static let framesPerSecond = 50
     public static var frameDuration: Double { 1 / Double(framesPerSecond) }
     private static let audibleBelowThresholdDB = 6.0
+    /// 12 dB, as a ratio of sums of squares.
+    private static let soundAboveRoom = 16.0
+    /// How much the room's level may rise a frame: 10 dB a second, slow enough that a
+    /// word doesn't raise it and quick enough to get over a microphone fading in.
+    private static let roomRise = 1.05
 
     public let frameLength: Int
     public private(set) var isSpeaking = false
+    /// Frames so far with any sound in them. In a quiet room that includes words too soft
+    /// to count as speech: anything 12 dB above the room itself.
+    public private(set) var soundFrames = 0
 
     private let thresholdSumOfSquares: Double
     private let audibleSumOfSquares: Double
@@ -38,6 +46,8 @@ public struct VoiceActivityDetector: Sendable {
     private let windowMask: UInt64
     private let hangoverFrames: Int
 
+    /// The room with nobody speaking: the quietest of the latest frames.
+    private var roomSumOfSquares = Double.infinity
     private var frameSumOfSquares: Int64 = 0
     private var frameFill = 0
     private var frameIndex = 0
@@ -122,6 +132,11 @@ public struct VoiceActivityDetector: Sendable {
         frameSumOfSquares = 0
         frameFill = 0
 
+        // Digital silence says nothing about the room, so it counts as one unit a sample.
+        roomSumOfSquares = min(roomSumOfSquares * Self.roomRise, max(sumOfSquares, Double(frameLength)))
+        if sumOfSquares > min(audibleSumOfSquares, roomSumOfSquares * Self.soundAboveRoom) {
+            soundFrames += 1
+        }
         let loud = sumOfSquares > thresholdSumOfSquares
         if loud {
             newestLoudFrame = index

@@ -22,6 +22,7 @@ struct ListenerCommand: AsyncParsableCommand {
             ReadPageCommand.self,
             DictateCommand.self,
             DemoCommand.self,
+            SnapshotCommand.self,
             SecretsCommand.self,
         ]
     )

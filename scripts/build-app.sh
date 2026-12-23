@@ -26,8 +26,5 @@ if build_number="$(git rev-list --count HEAD 2>/dev/null)"; then
     plutil -replace CFBundleVersion -string "$build_number" "$app/Contents/Info.plist"
 fi
 cp App/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
-# Geist and Geist Mono, registered by the app at launch (Fonts.swift), with their licence.
-mkdir -p "$app/Contents/Resources/Fonts"
-cp App/Fonts/*.ttf App/Fonts/OFL.txt "$app/Contents/Resources/Fonts/"
 
 scripts/sign-app.sh

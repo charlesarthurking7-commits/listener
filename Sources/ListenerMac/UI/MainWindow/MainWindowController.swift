@@ -12,7 +12,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private static let defaultSize = NSSize(width: 1200, height: 760)
 
     let model: MainWindowModel
-    private let window: NSWindow
+    let window: NSWindow
     private var focusReturn: Task<Void, Never>?
 
     init(model: MainWindowModel) {
@@ -34,7 +34,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.tabbingMode = .disallowed
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 980, height: 620)
-        window.backgroundColor = NSColor(Theme.canvas)
+        window.backgroundColor = NSColor(Theme.frame)
         let host = NSHostingView(rootView: MainWindowView(model: model))
         host.safeAreaRegions = []
         window.contentView = host

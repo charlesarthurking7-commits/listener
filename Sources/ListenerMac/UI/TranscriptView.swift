@@ -25,7 +25,6 @@ struct TranscriptView: View {
                         .frame(height: 12)
                         .id(Self.bottom)
                 }
-                .padding(.horizontal, Theme.gutter)
             }
             .modifier(SoftTopEdge())
             .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -108,34 +107,34 @@ private struct LiveRows: View {
     }
 }
 
-/// One turn. The first of a run by the same speaker carries the speaker's name and
-/// when they started; text still being recognised is dimmed until it settles.
+/// One turn. The first of a run by the same speaker carries the speaker's name and when
+/// they started; text still being recognised is dimmed until it settles.
 private struct TranscriptRowView: View, Equatable {
     let row: TranscriptRow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             if row.showsSpeaker {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.speaker.spokenName)
-                        .font(.geist(12, .medium))
+                        .font(.detailStrong)
                         .foregroundStyle(row.speaker.tint)
                     if let start = row.start {
                         Text(DisplayFormat.clock(start))
-                            .font(.geistMono(11))
+                            .font(.clock)
                             .foregroundStyle(Theme.tertiaryText)
                     }
                 }
                 .frame(height: 16)
             }
             Text(row.text)
-                .font(Theme.transcriptFont)
-                .lineSpacing(Theme.transcriptLineSpacing)
-                .foregroundStyle(row.isInterim ? Theme.tertiaryText : Theme.proseText)
+                .font(.prose)
+                .lineSpacing(4)
+                .foregroundStyle(row.isInterim ? Theme.tertiaryText : Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.top, row.showsSpeaker ? 14 : 3)
+        .padding(.top, row.showsSpeaker ? 16 : 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -154,8 +153,9 @@ private struct JumpToLatestButton: View {
     var body: some View {
         Button(action: action) {
             Label("Jump to latest", systemImage: "arrow.down")
-                .labelStyle(CompactLabelStyle(spacing: 5))
-                .font(.geist(12, .medium))
+                .labelStyle(TightLabelStyle())
+                .font(.detailStrong)
+                .foregroundStyle(Theme.text)
                 .padding(.horizontal, 12)
                 .frame(height: 28)
                 .contentShape(Capsule())
@@ -178,7 +178,7 @@ private struct FloatingCapsule: ViewModifier {
     private func materialCapsule(_ content: Content) -> some View {
         content
             .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 0.5))
+            .overlay(Capsule().strokeBorder(Theme.edge, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
     }
 }

@@ -29,7 +29,7 @@ public struct DisplayCamera: ScreenCamera {
         try CapturePermissions.requireScreenRecording()
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = Self.workingDisplay(in: content) else {
-            throw CaptureError.noDisplay
+            throw CaptureError.screenPicture("no display was found.")
         }
         let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
@@ -48,20 +48,30 @@ public struct DisplayCamera: ScreenCamera {
         return PromptImage(data: try Self.jpeg(image), mediaType: "image/jpeg")
     }
 
-    /// The display holding the frontmost app's largest window: Listener's window never
-    /// takes focus, so that is the app being worked in. Otherwise the main display.
+    /// The display with the window being worked in: Listener's window never takes focus,
+    /// so that is the frontmost app's front window. Otherwise the main display.
     static func workingDisplay(in content: SCShareableContent) -> SCDisplay? {
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let window = content.windows
-            .filter { $0.owningApplication?.processID == front && $0.windowLayer == 0 && $0.isOnScreen }
-            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
-        if let window {
-            let centre = CGPoint(x: window.frame.midX, y: window.frame.midY)
-            if let display = content.displays.first(where: { $0.frame.contains(centre) }) {
-                return display
+        let working = ScreenWindow.workingDisplay(
+            app: NSWorkspace.shared.frontmostApplication?.processIdentifier, windows: windowsFrontToBack(),
+            displays: content.displays.map(\.frame))
+        return working.map { content.displays[$0] }
+            ?? content.displays.first { $0.displayID == CGMainDisplayID() } ?? content.displays.first
+    }
+
+    /// The windows on screen. ScreenCaptureKit lists them too, but does not promise an order.
+    private static func windowsFrontToBack() -> [ScreenWindow] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { window in
+            guard let processID = window[kCGWindowOwnerPID as String] as? Int32,
+                let layer = window[kCGWindowLayer as String] as? Int,
+                let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            else {
+                return nil
             }
+            return ScreenWindow(processID: processID, layer: layer, frame: frame)
         }
-        return content.displays.first { $0.displayID == CGMainDisplayID() } ?? content.displays.first
     }
 
     static func jpeg(_ image: CGImage) throws -> Data {

@@ -74,6 +74,20 @@ enum TextInserter {
     /// before then would send the message without it.
     private static let returnDelay: Duration = .milliseconds(200)
 
+    /// What to put back after a paste, and the clipboard's change count while it still
+    /// stands: a dictation pasted before the last one was cleared away must put back what
+    /// was there before both.
+    private static var saved: (contents: Snapshot, changeCount: Int)?
+
+    /// Reads what is on the clipboard, so `insert` doesn't have to wait for it. An app such
+    /// as Excel can take a while to hand over everything it copied.
+    static func saveClipboard() {
+        let pasteboard = NSPasteboard.general
+        if saved?.changeCount != pasteboard.changeCount {
+            saved = (snapshot(of: pasteboard), pasteboard.changeCount)
+        }
+    }
+
     /// Returns once Command-V is posted; Return and restoring the clipboard follow.
     static func insert(_ paste: Paste, pressingReturn: Bool = false) -> Outcome {
         let pasteboard = NSPasteboard.general
@@ -81,22 +95,31 @@ enum TextInserter {
             put(paste, on: pasteboard)
             return .copied
         }
-        let saved = snapshot(of: pasteboard)
+        saveClipboard()
         put(paste, on: pasteboard)
         pasteboard.setData(Data(), forType: transientType)
         let ours = pasteboard.changeCount
+        saved?.changeCount = ours
         post(kVK_ANSI_V, flags: .maskCommand)
         if pressingReturn {
+            let app = NSWorkspace.shared.frontmostApplication
             Task {
                 try? await Task.sleep(for: returnDelay)
-                pressReturn()
+                // Return is for the app the text went into.
+                if NSWorkspace.shared.frontmostApplication == app {
+                    pressReturn()
+                }
             }
         }
         Task {
             try? await Task.sleep(for: restoreDelay)
+            guard let kept = saved, kept.changeCount == ours else {
+                return
+            }
+            saved = nil
             // Something copied meanwhile is newer than what was there before.
             if pasteboard.changeCount == ours {
-                restore(saved, to: pasteboard)
+                restore(kept.contents, to: pasteboard)
             }
         }
         return .pasted
