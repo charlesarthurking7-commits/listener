@@ -473,7 +473,7 @@ final class CallTypesModel {
                 let markdown = try await importWebPage(url, settings)
                 try library.add(text: markdown, to: name)
             } catch {
-                Log.ui.notice("Reading \(url.host() ?? "a link", privacy: .public) failed")
+                Log.ui.notice("Reading \(url.host() ?? "a link", privacy: .private) failed")
                 message = ErrorText.describe(error)
             }
             isImportingPage = false

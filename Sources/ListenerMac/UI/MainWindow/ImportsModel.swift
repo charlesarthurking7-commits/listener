@@ -195,7 +195,7 @@ final class ImportsModel {
         } else if Task.isCancelled {
             queue.remove(item.id)
         } else {
-            Log.session.error("An import failed: \(ErrorText.describe(error), privacy: .public)")
+            Log.session.error("An import failed: \(ErrorText.describe(error), privacy: .private)")
             queue.fail(item.id, reason: ErrorText.describe(error))
         }
     }
