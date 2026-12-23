@@ -19,10 +19,21 @@ jobs:
     steps:
       - name: Run the job that never started
         run: |
-          job="$(gh api "$RUN/jobs" --jq 'first(.jobs[] | select(.conclusion == "cancelled" and .runner_name == "") | .id)')"
+          newest="$(gh api --method GET "$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" \
+            -f event="$EVENT" -f per_page=1 --jq '.workflow_runs[0].id // empty')"
+          if [ "${newest:-$RUN}" != "$RUN" ]; then
+            echo "Run $newest has replaced this one."
+            exit
+          fi
+          job="$(gh api "$REPO/actions/runs/$RUN/jobs" \
+            --jq 'first(.jobs[] | select(.conclusion == "cancelled" and .runner_name == "") | .id)')"
           if [ -n "$job" ]; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/jobs/$job/rerun"
+            gh api --method POST "$REPO/actions/jobs/$job/rerun"
           fi
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+          REPO: repos/${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
