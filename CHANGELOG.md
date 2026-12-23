@@ -20,6 +20,7 @@ The first release.
 - A mistake in settings.json no longer has calls older than 30 days deleted when it says to keep them longer, and nor does a misspelt `storage` setting.
 - What you had copied is back on the clipboard after dictating, also after two quick dictations.
 - `listener dictate --benchmark` times dictation and counts its mistakes, to compare versions and settings.
+- A call whose summary failed offers to write it again, instead of saying that Claude is writing it.
 - **Recordings**: paste a link to a video or drop in a file for a timed transcript and notes.
 - **Insights**: how much you dictate, how fast, and the time it saves over typing.
 - **A picture of every call**: who spoke when, you above the line and them below it, with a mark where each answer was asked for. The same bars show who is being heard during a call.

@@ -86,6 +86,34 @@ struct SessionSummarizerTests {
         #expect(try SessionStore.readRecord(in: summarised).summaryFile == nil)
     }
 
+    /// The page offers to write a summary that failed. Trying again shows it as being
+    /// written, and stopping that try no longer does.
+    @Test func aSummaryIsShownAsBeingWrittenOnlyDuringATry() async throws {
+        let root = try temporaryDirectory("summary")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let startedAt = Date(timeIntervalSince1970: 1_790_000_000)
+        let store = try SessionStore(root: root, startedAt: startedAt)
+        try store.append(Turn(id: 1, speaker: .them, text: "Can you send the report?", start: 1, end: 2))
+        try store.write(
+            SessionRecord(
+                startedAt: startedAt, channels: [], speechProvider: "x", settings: Settings(), turnCount: 1,
+                summaryDue: true, summaryFailed: true))
+        try store.close()
+        let isWriting = { CallLibrary.calls(in: root).map(\.writingSummary) == [true] }
+        #expect(!isWriting())
+
+        let model = ScriptedLanguageModel(answer: tradeSummary, firstTokenDelay: .seconds(60), tokenInterval: .zero)
+        let trying = Task {
+            try await SessionSummarizer.summarize(directory: store.directory, settings: Settings(), model: model)
+        }
+        #expect(await eventually { model.requests.count == 1 })
+        #expect(isWriting())
+        trying.cancel()
+        await #expect(throws: (any Error).self) { try await trying.value }
+        #expect(!isWriting())
+        #expect(SessionSummarizer.due(in: root).count == 1)
+    }
+
     @Test func aSummaryCutOffAtTheTokenLimitSaysSo() async throws {
         let model = ScriptedLanguageModel(
             answer: "## Summary\n\nThe report", firstTokenDelay: .zero, tokenInterval: .zero, stopReason: "max_tokens")

@@ -178,7 +178,7 @@ private struct NoSummary: View {
         }
     }
 
-    private var isWriting: Bool { detail.call.summaryDue || model.isWritingSummary }
+    private var isWriting: Bool { detail.call.writingSummary || model.isWritingSummary }
 
     private var isRecording: Bool { detail.call.recording != nil }
 

@@ -249,7 +249,7 @@ private struct CallRow: View {
     private var meta: String {
         let length = row.call.duration.map(CallText.minutes)
         let kind = row.call.recording.map { $0.site ?? "File" } ?? row.call.callType
-        let note = row.call.summaryDue ? "writing the summary" : title == nil ? "no summary" : kind
+        let note = row.call.writingSummary ? "writing the summary" : title == nil ? "no summary" : kind
         return [row.isLive ? "Now" : length, note].compactMap { $0 }.joined(separator: " · ")
     }
 

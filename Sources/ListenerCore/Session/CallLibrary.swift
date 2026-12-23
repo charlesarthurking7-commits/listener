@@ -16,9 +16,7 @@ public struct SavedCall: Sendable, Equatable, Identifiable {
     /// Where an imported recording came from. Nil for a call.
     public var recording: SessionRecord.Recording?
     public var hasSummary: Bool
-    /// A summary was asked for and has not been written: it is being written now, or
-    /// the next launch tries again.
-    public var summaryDue: Bool
+    public var writingSummary: Bool
     /// The user's action items in the summary not ticked yet.
     public var myOpenActionItems: Int
     public var answerCount: Int
@@ -120,7 +118,7 @@ public enum CallLibrary {
             title: header?.recording?.title ?? summary?.title,
             recording: header?.recording,
             hasSummary: summary != nil,
-            summaryDue: header?.summaryDue == true,
+            writingSummary: header?.summaryDue == true && header?.summaryFailed != true,
             myOpenActionItems: summary?.myOpenActionItems ?? 0,
             answerCount: answerCount
         )

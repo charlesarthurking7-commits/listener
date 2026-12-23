@@ -314,7 +314,7 @@ final class CallsModel {
         withObservationTracking {
             _ = call.outcome
             _ = call.phase
-            _ = call.dueSummariesFinished
+            _ = call.earlierSummariesFinished
             _ = call.settings.storage
             _ = imports.revision
         } onChange: { [weak self] in

@@ -110,9 +110,9 @@ import ListenerCore
 
             await open("Fenwick", in: calls)
             await picturePage("calls-long-title", window)
-            await open(where: { !$0.hasSummary && !$0.summaryDue }, in: calls)
+            await open(where: { !$0.hasSummary && !$0.writingSummary }, in: calls)
             await picturePage("calls-no-summary", window)
-            await open(where: \.summaryDue, in: calls)
+            await open(where: \.writingSummary, in: calls)
             await picturePage("calls-summary-due", window)
 
             calls.query = "slippage"

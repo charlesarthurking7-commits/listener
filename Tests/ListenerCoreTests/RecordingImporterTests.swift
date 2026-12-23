@@ -199,6 +199,8 @@ struct RecordingImporterTests {
         #expect(
             SessionSummarizer.due(in: bench.recordings).map(\.lastPathComponent)
                 == [imported.directory.lastPathComponent])
+        // Until then nobody is writing it, and the page offers to.
+        #expect(CallLibrary.calls(in: bench.recordings).map(\.writingSummary) == [false])
     }
 }
 

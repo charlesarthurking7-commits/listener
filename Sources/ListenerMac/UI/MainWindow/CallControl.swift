@@ -84,6 +84,8 @@ struct RecordingClock: View {
             // Room for the halo at its widest, so it is never clipped.
             ListeningPulse()
                 .frame(width: 20, height: 20)
+                .accessibilityElement()
+                .accessibilityLabel("Listening: audio is being captured")
             if let since {
                 TimelineView(.periodic(from: since, by: 1)) { context in
                     Text(DisplayFormat.clock(context.date.timeIntervalSince(since)))
@@ -93,8 +95,6 @@ struct RecordingClock: View {
         .font(.system(size: size, weight: .semibold))
         .monospacedDigit()
         .fixedSize()
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Listening: audio is being captured")
     }
 }
 

@@ -31,9 +31,9 @@ final class CallModel {
     private(set) var keptPages = 0
     private(set) var callNotices: [Notice] = []
     private(set) var outcome: CallOutcome?
-    /// Counts the times summaries left unfinished last time were dealt with, written or
-    /// given up on, so the calls list reads them again.
-    private(set) var dueSummariesFinished = 0
+    /// Counts the summaries of earlier calls that were written or given up on, so the
+    /// calls list reads them again.
+    private(set) var earlierSummariesFinished = 0
     /// Which channels hear speech right now; nil while the session does not report it.
     private(set) var hearing: Set<Speaker>?
 
@@ -569,7 +569,7 @@ final class CallModel {
                     .info, "The summary Listener was writing when it quit is ready.",
                     action: .openCall(directory: file.deletingLastPathComponent().path))
             }
-            dueSummariesFinished += 1
+            earlierSummariesFinished += 1
         }
     }
 
@@ -798,10 +798,13 @@ final class CallModel {
     /// The summary of a call that ended before the one on screen.
     private func receiveFromEarlierCall(_ event: SessionEvent) {
         switch event {
-        case .summaryFinished(let file?):
-            appNotices.add(
-                .info, "The last call's summary is ready.",
-                action: .openCall(directory: URL(fileURLWithPath: file).deletingLastPathComponent().path))
+        case .summaryFinished(let file):
+            earlierSummariesFinished += 1
+            if let file {
+                appNotices.add(
+                    .info, "The last call's summary is ready.",
+                    action: .openCall(directory: URL(fileURLWithPath: file).deletingLastPathComponent().path))
+            }
         case .warning(let message):
             appNotices.add(.warning, message)
         default:

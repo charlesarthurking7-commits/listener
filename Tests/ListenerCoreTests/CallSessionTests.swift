@@ -293,6 +293,27 @@ final class CallSessionTests {
         #expect(record.summaryDue == nil && record.summaryFile == "summary.md")
     }
 
+    @Test func aFailedSummaryIsNotShownAsBeingWritten() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(500), tokenInterval: .zero) { _ in
+            throw URLError(.timedOut)
+        }
+        let setup = try setUp(model: model)
+        try await setup.session.start()
+        await waitForReplay(setup.sources)
+        let stopping = Task { await setup.session.stop() }
+
+        #expect(await eventually { setup.recorder.all.contains(.summaryStarted) })
+        let directory = URL(fileURLWithPath: try #require(setup.recorder.stoppedDirectories.first ?? nil))
+        let root = directory.deletingLastPathComponent()
+        #expect(CallLibrary.calls(in: root).map(\.writingSummary) == [true])
+
+        await stopping.value
+        await setup.recording.value
+        #expect(setup.recorder.all.contains(.summaryFinished(markdownFile: nil)))
+        #expect(CallLibrary.calls(in: root).map(\.writingSummary) == [false])
+        #expect(SessionSummarizer.due(in: root).count == 1)
+    }
+
     @Test func hotkeysOutsideACallAreIgnored() async throws {
         let model = tradeModel()
         let setup = try setUp(model: model)

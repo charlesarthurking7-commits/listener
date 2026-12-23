@@ -17,8 +17,8 @@ struct SampleHomeTests {
         try withHome { home in
             let calls = CallLibrary.calls(in: SessionStore.root(for: StorageSettings(), paths: home.paths))
             #expect(calls.count == 10)
-            #expect(calls.contains { !$0.hasSummary && !$0.summaryDue })
-            #expect(calls.contains { $0.summaryDue })
+            #expect(calls.contains { !$0.hasSummary && !$0.writingSummary })
+            #expect(calls.contains { $0.writingSummary })
             #expect(calls.contains { ($0.title?.count ?? 0) > 100 })
             #expect(calls.contains { $0.myOpenActionItems > 0 })
             #expect(calls.allSatisfy { $0.duration != nil })

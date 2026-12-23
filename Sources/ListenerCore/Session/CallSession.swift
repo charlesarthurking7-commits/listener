@@ -116,6 +116,7 @@ public actor CallSession {
     private var storageWarned = false
     private var summaryFile: String?
     private var summaryDue = false
+    private var summaryFailed = false
     /// What open-turns.json holds now.
     private var savedOpenTurns: [Turn] = []
     private var recordWriter: Task<Void, Never>?
@@ -1085,7 +1086,9 @@ public actor CallSession {
                 emit(.warning("The summary reached its token limit, so its end is missing."))
             }
         } catch {
-            emit(.warning("The summary failed: \(error)"))
+            summaryFailed = true
+            writeRecord()
+            emit(.warning("The summary failed: \(ErrorText.describe(error))"))
         }
         emit(.summaryFinished(markdownFile: file))
     }
@@ -1095,7 +1098,8 @@ public actor CallSession {
             startedAt: startedAt, endedAt: endedAt, channels: channels,
             speechProvider: components.speech.displayName, settings: settings,
             turnCount: detector.snapshot.turns.count, answers: answers, cost: costTracker.summary,
-            summaryFile: summaryFile, summaryDue: summaryDue, call: call)
+            summaryFile: summaryFile, summaryDue: summaryDue, summaryFailed: summaryFailed,
+            call: call)
         save { try $0.write(record) }
     }
 
