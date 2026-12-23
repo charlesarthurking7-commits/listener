@@ -122,7 +122,10 @@ enum SessionFactory {
     }
 
     private static func fetchPage(_ url: URL) async throws -> WebPageImporter.Response {
-        var request = URLRequest(url: url, timeoutInterval: 20)
+        // macOS refuses an app plain http, and sites with links that old answer on https too.
+        var address = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        address?.scheme = "https"
+        var request = URLRequest(url: address?.url ?? url, timeoutInterval: 20)
         request.setValue("text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
         request.setValue("en-GB,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         let (body, response) = try await URLSession.shared.data(for: request)

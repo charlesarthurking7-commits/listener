@@ -241,8 +241,8 @@ updates: share the whole screen in Meet and look at its preview.
   layer rebuilds the tap when the default output device or its format changes.
 
 ### 2.10 macOS 15 as the minimum
-Core Audio taps need 14.2, grpc-swift 2 needs 15. macOS 26 and 27 are supported; the
-optional on-device speech provider needs 26.
+Core Audio taps need 14.2, grpc-swift 2 needs 15. macOS 26 and 27 are supported; Apple's
+on-device speech needs 26, so on 15 calls use Google. Parakeet runs on 15 too.
 
 ### 2.11 On-device speech recognition as an option
 macOS 26 added `SpeechAnalyzer`/`SpeechTranscriber`: on-device, long-form, streaming

@@ -113,13 +113,16 @@ Pro: a coding task, the same task with a bug in the code, a spreadsheet, a task 
 pages, and one cut off by its window. To put them to Claude and check the answers:
 
 ```sh
-SCREEN_EVALUATION=1 ANTHROPIC_API_KEY=... swift test --filter ScreenEvaluation
+read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY   # paste the key and press Return
+SCREEN_EVALUATION=1 swift test --filter ScreenEvaluation
 ```
 
-It goes through a real session, prints every answer with its times and cost, and takes a
-few minutes and well under a dollar. The Python that comes back is run on this Mac, on
-cases the task does not show. Models vary, so run it a few times before and after changing
-a prompt. Without `SCREEN_EVALUATION` the tests are skipped.
+`read` keeps the key off the screen and out of the shell's history. The test goes through
+a real session, prints every answer with its times and cost, and takes a few minutes and
+well under a dollar. The Python that comes back is run too, on cases the task does not
+show, in a sandbox that can't write files or reach the network; on Linux that needs
+bubblewrap. Models vary, so run it a few times before and after changing a prompt. Without
+`SCREEN_EVALUATION` the tests are skipped.
 
 The pictures are drawn from `screens/screens.html`. After a change there:
 
@@ -135,4 +138,3 @@ node Fixtures/screens/render.mjs
 - Synthetic speech is cleaner than a call: no codec artefacts, room sound, crosstalk or
   level drift. Whisper small.en gets 3.9% WER on these lines; most of its errors are names
   and trade jargon ("Isla", "fixed lot"), the same words a real recogniser will find hard.
-  Recordings of real calls (with `save_audio` on) should join these once M1 can make them.

@@ -39,6 +39,7 @@ enum VideoDownloader {
         process.currentDirectoryURL = folder
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = searchFolders.joined(separator: ":")
+        environment[SecretName.anthropicAPIKey.rawValue] = nil
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()

@@ -11,6 +11,15 @@ public struct LoadedSettings: Sendable {
         self.warnings = warnings
     }
 
+    /// Defaults to go on with when the settings file can't be used, except that they keep
+    /// every call: the file may ask for that, and a deleted call is gone for good.
+    public static func standIn(because error: any Error) -> LoadedSettings {
+        var settings = Settings()
+        settings.storage.retentionDays = 0
+        return LoadedSettings(
+            settings: settings, warnings: ["Using default settings for now. \(ErrorText.describe(error))"])
+    }
+
     /// The same settings with "auto" replaced by the provider it stands for on this Mac,
     /// so everything downstream (setup checks, pricing, session) sees a real provider:
     /// on-device recognition where the Mac supports it, because it is free and has no
