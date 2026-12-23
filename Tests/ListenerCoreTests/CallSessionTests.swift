@@ -119,10 +119,36 @@ struct RefusingModel: LanguageModelProvider {
         var description: String { "refused" }
     }
 
+    var text = "Sure, the account "
+
     func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
         AsyncThrowingStream { continuation in
-            continuation.yield(.text("Sure, the account "))
+            continuation.yield(.started(TokenUsage(inputTokens: 1_200)))
+            continuation.yield(.text(text))
             continuation.finish(throwing: Refusal())
+        }
+    }
+
+    func warmUp() async {}
+}
+
+/// Reads each prompt and then never writes a word.
+final class SilentModel: LanguageModelProvider, Sendable {
+    private let reads = Mutex(0)
+
+    /// The prompts the session has been told were read.
+    var readCount: Int { reads.withLock { $0 } }
+
+    func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let events = Mutex([ModelEvent.started(TokenUsage(inputTokens: 1_200))])
+        return AsyncThrowingStream {
+            if let event = events.withLock({ $0.popLast() }) {
+                return event
+            }
+            // Asked for more, so the session has taken in what came before.
+            self.reads.withLock { $0 += 1 }
+            try await Task.sleep(for: .seconds(3600))
+            return nil
         }
     }
 
@@ -388,6 +414,60 @@ final class CallSessionTests {
                 model.cancelledCount >= 1 && model.cancelledCount + model.finishedCount == model.requests.count
             })
         #expect(try SessionStore.readAnswers(in: try #require(await session.directory)) == answers)
+    }
+
+    @Test func anAnswerCutShortStillCostsWhatItReadAndWrote() async throws {
+        let model = tradeModel(firstTokenDelay: .zero, tokenInterval: .milliseconds(30))
+        let setup = try setUp(sources: [.me: FakeSource(.me)], model: model)
+        let session = setup.session
+        try await session.start()
+
+        // One is stopped with Escape, the next by the end of the call.
+        await session.requestAnswer(.quick)
+        #expect(await eventually { !setup.recorder.answerText(id: 1).isEmpty })
+        await session.cancelAnswer()
+        await session.requestAnswer(.quick)
+        #expect(await eventually { !setup.recorder.answerText(id: 2).isEmpty })
+        await setup.stop()
+
+        let answers = await session.answers
+        #expect(answers.map(\.error) == [CallSession.cancelledMessage, CallSession.cancelledMessage])
+        for answer in answers {
+            #expect(answer.usage == TokenUsage(inputTokens: 1_200, outputTokens: TokenEstimate.tokens(in: answer.text)))
+            #expect(answer.cost > 0)
+        }
+        let directory = try #require(await session.directory)
+        #expect(near(try SessionStore.readRecord(in: directory).cost.modelCost, answers[0].cost + answers[1].cost))
+    }
+
+    @Test func aDraftNobodyAskedForStillCostsWhatItRead() async throws {
+        let model = SilentModel()
+        let script = ConversationScript(
+            title: "draft", lines: [.init(speaker: .them, start: 0.5, end: 1.5, text: "Are the fills in?")])
+        let setup = try setUp(script: script, seconds: 4, model: model) {
+            $0.answers.draftAhead = true
+            $0.summary.enabled = false
+        }
+        try await setup.session.start()
+        #expect(await eventually { model.readCount == 1 })
+        await setup.stop()
+
+        let usage = await setup.session.cost.modelUsage
+        #expect(usage == [AnswerSettings().quick.model: TokenUsage(inputTokens: 1_200)])
+    }
+
+    @Test(arguments: ["Sure, the account ", ""])
+    func aFailedAnswerIsPaidForOnlyIfItWroteSomething(text: String) async throws {
+        let setup = try setUp(sources: [.me: FakeSource(.me)], model: RefusingModel(text: text))
+        try await setup.session.start()
+        await setup.session.requestAnswer(.quick)
+        #expect(await eventually { await setup.session.answers.count == 1 })
+        await setup.stop()
+
+        let answer = try #require(await setup.session.answers.first)
+        #expect(answer.usage?.inputTokens == (text.isEmpty ? nil : 1_200))
+        #expect((answer.cost > 0) == !text.isEmpty)
+        #expect(await setup.session.cost.modelCost == answer.cost)
     }
 
     @Test func aFailedAnswerKeepsNoText() async throws {

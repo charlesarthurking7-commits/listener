@@ -394,8 +394,7 @@ public actor CallSession {
             transcript = detector.snapshot
             emit(.transcript(transcript))
             if let draft, draft.revision != detector.revision {
-                cancel(draft)
-                self.draft = nil
+                dropDraft()
             }
         }
         for turn in update.closed {
@@ -599,6 +598,8 @@ public actor CallSession {
         var firstTokenAt: Double?
         var doneAt: Double?
         var text = ""
+        /// What reading the prompt cost, known before the rest.
+        var promptUsage: TokenUsage?
         var usage: TokenUsage?
         var cost = 0.0
         var stopReason: String?
@@ -737,8 +738,8 @@ public actor CallSession {
         case .accepted:
             let now = sessionTime(.now)
             update(key) { $0.acceptedAt = now }
-        case .started:
-            break
+        case .started(let usage):
+            update(key) { $0.promptUsage = usage }
         case .text(let delta):
             guard !delta.isEmpty else {
                 return
@@ -834,10 +835,11 @@ public actor CallSession {
             return
         }
         if generation.doneAt == nil {
-            cancel(generation)
+            generation.task?.cancel()
             generation.doneAt = sessionTime(.now)
             generation.error = error
         }
+        countUnfinished(&generation)
         // A failure can come after some text (a refusal, say), which must not be kept as
         // if it were an answer. A cancelled answer keeps what the user already saw.
         let kept = generation.error == nil || generation.error == Self.cancelledMessage
@@ -890,8 +892,20 @@ public actor CallSession {
         }
     }
 
-    private func cancel(_ generation: Generation) {
-        generation.task?.cancel()
+    /// Counts a generation that ended before the API said what it cost: the prompt it read,
+    /// and about what it had written. One that failed before writing anything is not charged.
+    private func countUnfinished(_ generation: inout Generation) {
+        guard generation.usage == nil, var usage = generation.promptUsage else {
+            return
+        }
+        let wasStopped = generation.error == nil || generation.error == Self.cancelledMessage
+        guard wasStopped || !generation.text.isEmpty else {
+            return
+        }
+        usage.outputTokens = max(usage.outputTokens, TokenEstimate.tokens(in: generation.text))
+        generation.usage = usage
+        generation.cost = costTracker.addModelUsage(usage, model: generation.model)
+        costChanged()
     }
 
     private func latency(of generation: Generation) -> AnswerLatency {
@@ -955,13 +969,20 @@ public actor CallSession {
         guard settings.answers.draftAhead, phase == .running, components.languageModel != nil else {
             return
         }
-        if let draft {
-            cancel(draft)
-        }
+        dropDraft()
         let request = PromptBuilder(answers: settings.answers, call: call)
             .answerRequest(
                 tier: .quick, transcript: detector.snapshot, now: sessionTime(.now), earlierAnswers: answers)
         draft = startGeneration(tier: .quick, isDraft: true) { _ in request }
+    }
+
+    private func dropDraft() {
+        guard var dropped = draft else {
+            return
+        }
+        draft = nil
+        dropped.task?.cancel()
+        countUnfinished(&dropped)
     }
 
     /// Stops capture, lets speech-to-text deliver its last finals and saves the session,
@@ -987,10 +1008,7 @@ public actor CallSession {
         }
 
         phase = .stopping
-        if let draft {
-            cancel(draft)
-            self.draft = nil
-        }
+        dropDraft()
         finishVisible(error: Self.cancelledMessage)
         finishBackground(error: Self.cancelledMessage)
         for source in startedSources {

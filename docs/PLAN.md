@@ -669,7 +669,9 @@ user:     <transcript> window of finalized turns, oldest first     [cache breakp
 `PriceTable` lives in settings, so price changes need no code change. Per session we
 record STT seconds per channel and, per model, input, cache-read, cache-write and output
 tokens from each response's `usage`. The UI footer shows the running total; it is saved
-in `session.json`.
+in `session.json`. The API only says what an answer cost at its end, so one cut short, or
+a draft nobody asked for, counts as the prompt it read and an estimate of the text it had
+written. Thinking it had done is not known, so the true cost can be a little higher.
 
 The main window's sidebar shows one figure for the month: calls, recordings and
 dictation together, with the parts a click away (`MonthSpending`). A recording's cost is
