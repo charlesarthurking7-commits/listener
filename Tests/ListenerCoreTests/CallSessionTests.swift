@@ -589,6 +589,7 @@ final class CallSessionTests {
         let model = tradeModel()
         let setup = try setUp(script: script, seconds: 3, pacing: .realTime(speed: 4), speech: speech, model: model)
         let session = setup.session
+        let started = ContinuousClock.now
         try await session.start()
         #expect(await eventually { await session.endOfSpeech != nil })
         await session.requestAnswer(.quick)
@@ -600,7 +601,7 @@ final class CallSessionTests {
         let shown = try #require(setup.recorder.finishedAnswers.first)
         #expect(shown.latency.finalToHotkey == nil)
         let speechToHotkey = try #require(shown.latency.endOfSpeechToHotkey)
-        #expect(speechToHotkey >= 0 && speechToHotkey < 10_000)
+        #expect(speechToHotkey >= 0 && speechToHotkey < started.duration(to: .now).inSeconds * 1_000)
 
         let saved = try SessionStore.readRecord(in: try #require(await session.directory))
         let late = try #require(saved.answers.first?.latency.finalToHotkey)

@@ -58,7 +58,7 @@ struct ReplaySourceTests {
         let source = try ReplaySource(audio: audio, speaker: .me)
         let collector = Collected<AudioChunk>()
         _ = try await source.start { collector.add($0) }
-        await eventually(timeout: .seconds(5)) { !collector.all.isEmpty }
+        await eventually { !collector.all.isEmpty }
         source.stop()
         await source.waitUntilFinished()
         let delivered = collector.samples.count

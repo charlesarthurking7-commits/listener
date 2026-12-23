@@ -304,19 +304,21 @@ struct GoogleSpeechStreamTests {
         }
     }
 
-    @Test func finishStopsWaitingAfterTheTimeout() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func finishStopsWaitingAfterTheTimeout() async throws {
+        let (held, hold) = AsyncStream.makeStream(of: Void.self)
         let silent: CallScript = { call in
             await call.drain()
-            try await Task.sleep(for: .seconds(1))
+            for await _ in held {}
         }
         let tuning = StreamTuning.forTests().with { $0.finishTimeout = .milliseconds(200) }
         try await withFakeSpeech(scripts: [silent], tuning: tuning) { provider, _ in
             let stream = try await provider.openStream(for: .them)
             try await Audio.send(stream, from: 0, to: 0.2)
-            let started = ContinuousClock.now
+            // Returns although the service still holds the call open.
             await stream.finish()
-            #expect(started.duration(to: .now) < .milliseconds(900))
             #expect(try await stream.events.collect() == [])
+            hold.finish()
         }
     }
 
