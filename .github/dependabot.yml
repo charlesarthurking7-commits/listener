@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # A new release can be pulled for a fault or worse in its first days.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  # Swift packages are left out: Dependabot runs on Linux, where Package.swift has no
+  # FluidAudio, and would drop it from Package.resolved.

@@ -11,6 +11,8 @@ final class FakeTransport: HTTPStreamingTransport {
         case openStream(lines: [String])
         /// The headers arrive only after `delay`, then these body lines.
         case slowResponse(after: Duration, lines: [String])
+        /// The headers arrive once the request has been sent again, then these body lines.
+        case responseToASecondRequest(lines: [String])
         /// The connection fails before any response.
         case connectionFailure(any Error)
         /// No response ever arrives; only cancellation ends the wait.
@@ -46,12 +48,7 @@ final class FakeTransport: HTTPStreamingTransport {
         }
         switch reply {
         case .response(let status, let headers, let lines, let failure):
-            let (body, continuation) = AsyncThrowingStream.makeStream(of: String.self, throwing: (any Error).self)
-            for line in lines {
-                continuation.yield(line)
-            }
-            continuation.finish(throwing: failure)
-            return HTTPStreamingResponse(statusCode: status, headers: headers, lines: body)
+            return response(status: status, headers: headers, lines: lines, failure: failure)
         case .openStream(let lines):
             let (body, continuation) = AsyncThrowingStream.makeStream(of: String.self, throwing: (any Error).self)
             for line in lines {
@@ -61,29 +58,41 @@ final class FakeTransport: HTTPStreamingTransport {
             continuation.onTermination = { _ in terminations.yield() }
             return HTTPStreamingResponse(statusCode: 200, headers: [:], lines: body)
         case .slowResponse(let delay, let lines):
-            do {
-                try await Task.sleep(for: delay)
-            } catch {
-                state.withLock { $0.cancelledSends += 1 }
-                throw error
+            try await wait(delay)
+            return response(lines: lines)
+        case .responseToASecondRequest(let lines):
+            while requests.count < 2 {
+                try await wait(.milliseconds(10))
             }
-            let (body, continuation) = AsyncThrowingStream.makeStream(of: String.self, throwing: (any Error).self)
-            for line in lines {
-                continuation.yield(line)
-            }
-            continuation.finish()
-            return HTTPStreamingResponse(statusCode: 200, headers: [:], lines: body)
+            // Time for the second request to fail first.
+            try await wait(.milliseconds(50))
+            return response(lines: lines)
         case .connectionFailure(let error):
             throw error
         case .hang:
-            do {
-                try await Task.sleep(for: .seconds(3600))
-            } catch {
-                state.withLock { $0.cancelledSends += 1 }
-                throw error
-            }
+            try await wait(.seconds(3600))
             throw FakeTransportError.noReplyLeft
         }
+    }
+
+    private func wait(_ delay: Duration) async throws {
+        do {
+            try await Task.sleep(for: delay)
+        } catch {
+            state.withLock { $0.cancelledSends += 1 }
+            throw error
+        }
+    }
+
+    private func response(
+        status: Int = 200, headers: [String: String] = [:], lines: [String], failure: (any Error)? = nil
+    ) -> HTTPStreamingResponse {
+        let (body, continuation) = AsyncThrowingStream.makeStream(of: String.self, throwing: (any Error).self)
+        for line in lines {
+            continuation.yield(line)
+        }
+        continuation.finish(throwing: failure)
+        return HTTPStreamingResponse(statusCode: status, headers: headers, lines: body)
     }
 }
 

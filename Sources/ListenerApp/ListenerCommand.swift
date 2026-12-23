@@ -12,6 +12,7 @@ struct ListenerCommand: AsyncParsableCommand {
             With no subcommand, Listener runs as a menu bar app with a floating window.
             Settings: ~/Library/Application Support/Listener/settings.json (see settings.example.json).
             """,
+        version: AppVersion.text,
         subcommands: [
             LiveCommand.self,
             ReplayCommand.self,

@@ -147,7 +147,7 @@ consent. Tell the people on the call when Listener is listening.
 ## Requirements
 
 - Apple Silicon Mac, macOS 15 or later (macOS 26 or later for on-device speech).
-- Xcode 26 or later, or its Command Line Tools (`xcode-select --install`).
+- Xcode 26.2 or later, or its Command Line Tools (`xcode-select --install`).
 - A microphone that works with the lid closed (the built-in mics are off in clamshell
   mode), and headphones on calls so the mic does not hear the other side.
 - An [Anthropic API key](https://console.anthropic.com/) for answers, summaries and
@@ -212,6 +212,8 @@ command run straight from Terminal gets its permissions through your terminal ap
 swift build                  # everything (the macOS targets build only on macOS)
 swift test                   # ListenerCore, GoogleSpeech and ClaudeAPI tests, also on Linux
 scripts/build-app.sh         # release app bundle
+scripts/package-app.sh       # pack it into build/Listener.dmg
+scripts/verify-app.sh        # check that disk image as someone who downloaded it would meet it
 swift format lint --strict --recursive Sources Tests Package.swift Tools/SpeechBench/Sources Tools/SpeechBench/Package.swift
 swift format --in-place --recursive Sources Tests Package.swift Tools/SpeechBench/Sources Tools/SpeechBench/Package.swift
 scripts/generate-protos.sh   # regenerate the Speech-to-Text gRPC client
@@ -238,12 +240,18 @@ Tests/                 swift-testing suites, including end-to-end runs on the fi
 Fixtures/              three invented broker calls (two channels plus script) for replay;
                        see Fixtures/README.md to regenerate them
 Protos/                trimmed Speech-to-Text v2 proto the gRPC client is generated from
-App/                   Info.plist and the app icon, which scripts/make-icon.py draws
+App/                   Info.plist, entitlements and the app icon, which
+                       scripts/make-icon.py draws
 ```
 
-[CI](.github/workflows/ci.yml) lints and runs the tests on Linux for every push, and on
-a macOS runner builds and tests the package, bundles the app and replays a fixture call
-through it.
+[CI](.github/workflows/ci.yml) runs on every push. It lints the code, the workflows and the
+scripts, looks for leaked secrets and packages with known vulnerabilities, and runs the
+tests on Linux and macOS. On the Mac it also builds the app, packs it in a disk image and
+checks that download: signature, entitlements, version, and a fixture call replayed through
+it. Every run keeps its disk image for a week.
+
+A version tag puts a build through the same checks, then signs, notarises and publishes it:
+see [docs/RELEASING.md](docs/RELEASING.md). [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 ## Credits
 

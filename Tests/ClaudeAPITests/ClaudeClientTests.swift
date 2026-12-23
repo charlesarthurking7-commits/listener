@@ -200,8 +200,8 @@ struct ClaudeClientTests {
     func aRequestIsGivenTheTimeItTakesToSend() async {
         var timing = Self.fastTiming
         timing.responseTimeout = .milliseconds(50)
-        // So slow a line that this request takes seconds to send, as megabytes do on a real one.
-        timing.slowestUpload = 100
+        // So slow a line that this request takes minutes to send, as megabytes can on a real one.
+        timing.slowestUpload = 1
         let transport = FakeTransport([
             .slowResponse(after: .milliseconds(200), lines: SSE.answer(["Sent ", "in full."]))
         ])
@@ -240,16 +240,15 @@ struct ClaudeClientTests {
     @Test(.timeLimit(.minutes(1)))
     func aRequestThatStartsInTimeIsSentOnce() async throws {
         var timing = Self.fastTiming
-        timing.hedgeAfter = .milliseconds(200)
-        let transport = FakeTransport([
-            .slowResponse(after: .milliseconds(20), lines: SSE.answer(["On ", "time."]))
-        ])
+        // The answer only comes back once the second attempt has been called off, so one
+        // that was still waiting to be sent would run into the test's own time limit.
+        timing.hedgeAfter = .seconds(3600)
+        let transport = FakeTransport([.response(status: 200, lines: SSE.answer(["On ", "time."]))])
         var events: [ModelEvent] = []
         for try await event in client(transport, timing: timing).stream(urgentRequest) {
             events.append(event)
         }
         #expect(text(of: events) == "On time.")
-        try await Task.sleep(for: .milliseconds(300))
         #expect(transport.requests.count == 1)
     }
 
@@ -258,7 +257,7 @@ struct ClaudeClientTests {
         var timing = Self.fastTiming
         timing.hedgeAfter = .milliseconds(20)
         let transport = FakeTransport([
-            .slowResponse(after: .milliseconds(150), lines: SSE.answer(["First ", "attempt."])),
+            .responseToASecondRequest(lines: SSE.answer(["First ", "attempt."])),
             .connectionFailure(FakeTransportError.connectionReset),
         ])
         var events: [ModelEvent] = []
