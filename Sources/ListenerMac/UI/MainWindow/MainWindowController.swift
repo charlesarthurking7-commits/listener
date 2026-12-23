@@ -33,12 +33,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.toolbarStyle = .unified
         window.tabbingMode = .disallowed
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 980, height: 620)
         window.backgroundColor = NSColor(Theme.frame)
-        let host = NSHostingView(rootView: MainWindowView(model: model))
+        // SwiftUI sets the window's smallest size, from this frame alone: a frame with a
+        // largest size as well leaves out what the page on screen would like.
+        let host = NSHostingView(
+            rootView: MainWindowView(model: model)
+                .frame(minWidth: 980, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity))
         host.safeAreaRegions = []
-        // Otherwise SwiftUI replaces the window's smallest size with one of its own.
-        host.sizingOptions = []
+        host.sizingOptions = [.minSize]
         window.contentView = host
         window.delegate = self
         if !window.setFrameUsingName(Self.frameName) {
