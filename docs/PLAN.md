@@ -547,9 +547,10 @@ read like an instrument: calm, exact, and lit only where something is happening.
 | Shape | 8 rows and fields, capsules for buttons, 18 floating window, 16 sheet (8 before macOS 26) |
 
 `Buttons.swift`, `Controls.swift` and `PageLayout.swift` hold the parts every view is made
-from. `listener snapshot <folder>` pictures every screen and state, light and dark, from
-the app's own windows with invented data; CI keeps them as the `screens` artifact, and a
-change to a view is judged on those, not on the code.
+from. `swift run listener snapshot <folder>` pictures every screen and state, light and
+dark, from the app's own windows with invented data; CI keeps them as the `screens`
+artifact, and a change to a view is judged on those, not on the code. The command is in
+debug builds only: its 2x screen and its pictures come from private parts of macOS.
 
 ## 3. Architecture
 
