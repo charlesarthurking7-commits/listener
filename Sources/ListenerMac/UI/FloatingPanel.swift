@@ -28,7 +28,12 @@ final class FloatingPanel: NSPanel {
     /// The latest height asked for, applied once SwiftUI has finished laying out.
     private var pendingFit: CGFloat??
 
-    init(rootView: some View, window: WindowSettings, room: PanelRoom) {
+    /// `content` is given the way to ask for the height it needs, which it may do before
+    /// this returns.
+    init(
+        window: WindowSettings, room: PanelRoom,
+        content: (_ fitHeight: @escaping @MainActor (CGFloat?) -> Void) -> some View
+    ) {
         self.room = room
         super.init(
             contentRect: NSRect(origin: .zero, size: Self.defaultSize),
@@ -49,8 +54,11 @@ final class FloatingPanel: NSPanel {
         minSize = Self.minimumSize
         hasShadow = false
 
-        let host = FirstClickHostingView(rootView: AnyView(rootView))
-        host.sizingOptions = [.minSize]
+        let view = content { [weak self] in self?.fitContent(height: $0) }
+        let host = FirstClickHostingView(rootView: AnyView(view))
+        // SwiftUI would hold the window to the height its content needs at the narrowest
+        // width, where words take more lines.
+        host.sizingOptions = []
         host.safeAreaRegions = []
         // Side by side rather than nested, so Solid and Clear can drop the glass and keep
         // the content, which draws their backgrounds and the edge itself.
@@ -134,12 +142,16 @@ final class FloatingPanel: NSPanel {
                 if frame.height >= Self.minimumSize.height {
                     UserDefaults.standard.set(frame.height, forKey: Self.fullHeightKey)
                 }
-                minSize = NSSize(width: Self.minimumSize.width, height: 1)
             }
-            setFrame(topAnchored(height: min(height, room.height)), display: true)
+            let height = min(height, room.height)
+            // Dragging an edge changes the width alone: the height is the content's.
+            minSize = NSSize(width: Self.minimumSize.width, height: height)
+            maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: height)
+            setFrame(topAnchored(height: height), display: true)
         } else if isCompact || frame.height < Self.minimumSize.height {
             isCompact = false
             minSize = Self.minimumSize
+            maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
             let saved = UserDefaults.standard.double(forKey: Self.fullHeightKey)
             let height = saved >= Self.minimumSize.height ? saved : Self.defaultSize.height
             setFrame(constrainFrameRect(topAnchored(height: height), to: screen), display: true)

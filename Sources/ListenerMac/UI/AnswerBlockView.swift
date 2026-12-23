@@ -18,7 +18,7 @@ struct AnswerBlockView: View, Equatable {
                 Text(marker == "\u{2022}" ? "\u{2013}" : marker)
                     .font(.system(size: size))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.tertiaryText)
+                    .foregroundStyle(Theme.secondaryText)
                     .accessibilityHidden(true)
                 words
             }

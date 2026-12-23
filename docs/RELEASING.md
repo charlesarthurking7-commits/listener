@@ -7,8 +7,9 @@ A release is a git tag. Pushing `v0.2.0` runs [release.yml](../.github/workflows
 2. Every check in [ci.yml](../.github/workflows/ci.yml) runs again, on an app built from scratch.
 3. The run waits for your approval.
 4. The app that passed is signed with your Developer ID, packed in a disk image, notarised by
-   Apple and stapled. It is then unpacked and tested as a download: signature, Gatekeeper,
-   notarisation, permissions, and a recorded call through the whole pipeline.
+   Apple and stapled. It is then unpacked and tested as a download, on macOS 26 and on macOS 15,
+   the oldest it supports: signature, Gatekeeper, notarisation, permissions, and a recorded call
+   through the whole pipeline.
 5. GitHub publishes `Listener.dmg` with its SHA-256 and a signed record of the commit that built it.
 
 Any failure stops there, with nothing published. Nothing unsigned is ever published.

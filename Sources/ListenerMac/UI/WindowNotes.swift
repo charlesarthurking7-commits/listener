@@ -38,7 +38,7 @@ struct WindowNotes: View {
 
     private func note(isFirst: Bool, @ViewBuilder content: () -> some View) -> some View {
         content()
-            .padding(.leading, 18)
+            .padding(.leading, Theme.windowInset)
             .padding(.trailing, 12)
             .padding(.vertical, 11)
             .overlay(alignment: place == .overTranscript ? .bottom : .top) {

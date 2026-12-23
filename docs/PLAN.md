@@ -532,6 +532,9 @@ read like an instrument: calm, exact, and lit only where something is happening.
 - **The answer is the floating window.** One pane with no card inside it: a line that says
   audio is being captured, a line of the six answers, then the words at 17 pt. On glass the
   words get a ground of their own, because the glass alone goes mid-grey over a dark page.
+  Clear has no blur to break up what is behind it, so its tint is 84% black: at 50% the
+  words of a page behind ran into the answer's. Small text in this window is
+  `secondaryText`, never the tertiary, which fell below 4.5:1 over a white page.
 - **Motion says what changed.** 0.14 s for a state, a 0.28 s spring for a move, nothing for
   decoration. The three things that keep moving (recording light, live meter, placeholder)
   are Core Animation layers, so they cost the main thread nothing.
@@ -546,9 +549,10 @@ read like an instrument: calm, exact, and lit only where something is happening.
 | Shape | 8 rows and fields, capsules for buttons, 18 floating window, 16 sheet (8 before macOS 26) |
 
 `Buttons.swift`, `Controls.swift` and `PageLayout.swift` hold the parts every view is made
-from. `listener snapshot <folder>` pictures every screen and state, light and dark, from
-the app's own windows with invented data; CI keeps them as the `screens` artifact, and a
-change to a view is judged on those, not on the code.
+from. `swift run listener snapshot <folder>` pictures every screen and state, light and
+dark, from the app's own windows with invented data; CI keeps them as the `screens`
+artifact, and a change to a view is judged on those, not on the code. The command is in
+debug builds only: its 2x screen and its pictures come from private parts of macOS.
 
 ## 3. Architecture
 

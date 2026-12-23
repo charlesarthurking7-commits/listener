@@ -212,7 +212,7 @@ final class CallModel {
             ?? library.load(callType, readText: DocumentText.read).context
         activeCall = call
         Log.session.info(
-            "Call type \(call.callType, privacy: .public) with \(call.documents.count) documents")
+            "Call type \(call.callType, privacy: .private) with \(call.documents.count) documents")
         let session = CallSession(settings: settings, components: components, call: call)
         if let previous = self.session, let eventsTask {
             summarising[ObjectIdentifier(previous)] = eventsTask

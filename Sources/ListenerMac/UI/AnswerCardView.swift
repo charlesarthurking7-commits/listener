@@ -20,9 +20,11 @@ struct AnswerCardView: View {
             VStack(alignment: .leading, spacing: Self.spacing) {
                 AnswerHeader(card: card, model: model)
                     .frame(height: Self.headerHeight)
+                    .padding(.horizontal, Theme.windowInset)
                 AnswerContent(card: card, blocks: model.answerBlocks, maxTextHeight: maxTextHeight)
                 if let solution = model.waitingSolution {
                     WaitingSolution(solution: solution, model: model)
+                        .padding(.horizontal, Theme.windowInset)
                 }
             }
             .padding(.top, Self.topPadding)
@@ -52,7 +54,7 @@ private struct AnswerHeader: View {
                 Text(detail ?? DisplayFormat.modelName(card.model))
             }
             .font(.clock)
-            .foregroundStyle(Theme.tertiaryText)
+            .foregroundStyle(Theme.secondaryText)
             .lineLimit(1)
             .help(card.model)
             Spacer(minLength: 4)
@@ -172,7 +174,7 @@ private struct AnswerStepper: View {
                 .disabled(!position.hasEarlier)
             Text("\(position.number) of \(position.count)")
                 .font(.clock)
-                .foregroundStyle(Theme.tertiaryText)
+                .foregroundStyle(Theme.secondaryText)
                 .accessibilityLabel("Answer \(position.number) of \(position.count)")
             arrow("chevron.right", .nextAnswer, back: false)
                 .disabled(!position.hasLater)
@@ -203,6 +205,7 @@ private struct AnswerContent: View {
             ShimmerBars()
                 .frame(height: ShimmerView.height)
                 .padding(.vertical, 6)
+                .padding(.horizontal, Theme.windowInset)
                 .accessibilityLabel(card.tier == .deep ? "Thinking" : "Writing the \(AnswerKind(card).noun)")
         case .streaming, .finished:
             AnswerText(blocks: blocks, maxHeight: maxTextHeight)
@@ -217,6 +220,7 @@ private struct AnswerContent: View {
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.horizontal, Theme.windowInset)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("The answer failed: \(message)")
                 if !blocks.isEmpty {
@@ -244,7 +248,7 @@ private struct AnswerText: View {
                     if block.id == chipIn {
                         Text("If you want to chip in")
                             .font(.detailStrong)
-                            .foregroundStyle(Theme.tertiaryText)
+                            .foregroundStyle(Theme.secondaryText)
                             .padding(.top, 14)
                             .accessibilityHidden(true)
                     }
@@ -254,6 +258,7 @@ private struct AnswerText: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.windowInset)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height
             } action: { newHeight in
@@ -270,10 +275,12 @@ private struct AnswerText: View {
         .mask {
             VStack(spacing: 0) {
                 Rectangle()
+                // Gone before the chevron, which would otherwise sit on a word.
                 LinearGradient(
-                    colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top, endPoint: .bottom
+                    colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top,
+                    endPoint: UnitPoint(x: 0.5, y: 0.6)
                 )
-                .frame(height: 28)
+                .frame(height: 44)
             }
         }
         .overlay(alignment: .bottom) {
