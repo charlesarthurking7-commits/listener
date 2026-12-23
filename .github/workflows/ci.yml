@@ -179,6 +179,19 @@ jobs:
           name: screens
           path: build/screens/*.png
           if-no-files-found: error
+      - name: Trial, the app as it was on a Mac without Xcode
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          before="$RUNNER_TEMP/before"
+          cp .build/release/listener "$before"
+          otool -l "$before" | sed -nE 's|^ *path (/Applications/.*) \(offset [0-9]+\)$|\1|p' |
+            while read -r path; do install_name_tool -delete_rpath "$path" "$before"; done
+          codesign --force --sign - "$before"
+          "$before" --version || echo "The old build does not start here: $?"
+          ls -l build/Listener.app/Contents/Frameworks
+          codesign --display --verbose=2 build/Listener.app/Contents/Frameworks/*.dylib
+          DYLD_PRINT_LIBRARIES=1 build/Listener.app/Contents/MacOS/listener --version
       - name: Package
         id: package
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
@@ -241,6 +254,19 @@ jobs:
           name: screens-macos-15
           path: build/screens/*.png
           if-no-files-found: error
+      - name: Trial, the app as it was on a Mac without Xcode
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          before="$RUNNER_TEMP/before"
+          cp .build/release/listener "$before"
+          otool -l "$before" | sed -nE 's|^ *path (/Applications/.*) \(offset [0-9]+\)$|\1|p' |
+            while read -r path; do install_name_tool -delete_rpath "$path" "$before"; done
+          codesign --force --sign - "$before"
+          "$before" --version || echo "The old build does not start here: $?"
+          ls -l build/Listener.app/Contents/Frameworks
+          codesign --display --verbose=2 build/Listener.app/Contents/Frameworks/*.dylib
+          DYLD_PRINT_LIBRARIES=1 build/Listener.app/Contents/MacOS/listener --version
       - run: scripts/package-app.sh && scripts/verify-app.sh
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
       - name: The hardened runtime with Core ML and yt-dlp

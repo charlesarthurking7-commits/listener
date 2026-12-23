@@ -24,10 +24,17 @@ identity="${identity:--}"
 # Notarisation needs the hardened runtime, which hands the app silence from the
 # microphone unless App/Listener.entitlements asks for it. Every build uses both, so
 # that what is tested behaves like what is released.
-options=(--force --options runtime --entitlements App/Listener.entitlements)
+options=(--force --options runtime --sign "$identity")
 case "$identity" in
 "Developer ID"*) options+=(--timestamp) ;;
 esac
-codesign "${options[@]}" --sign "$identity" "$app"
+# It also loads only libraries signed by Apple or by the app's own team. Without a team, the
+# Swift libraries keep the signature Apple gave them.
+case "$identity" in
+"Developer ID"* | "Apple Development"*)
+    find "$app/Contents/Frameworks" -name '*.dylib' -exec codesign "${options[@]}" {} +
+    ;;
+esac
+codesign "${options[@]}" --entitlements App/Listener.entitlements "$app"
 
 echo "Signed $app with ${identity/#-/an ad-hoc identity}"
