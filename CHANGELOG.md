@@ -13,6 +13,8 @@ The first release.
 - **Dictation** in any app: press fn twice and speak. Recognised on the Mac, tidied by Claude.
 - Dictation starts as you press fn the second time. Text is tidied while you pause, so it is often ready as you stop, also in a terminal that redraws itself.
 - A dictation keeps the words from before your last pause if speech recognition fails as you stop, and leaves out anything said after you stop.
+- "Press enter" is only pressed in the app you were in when you stopped, so moving to another while the text is tidied can't send something there.
+- English dictation works on macOS 15.
 - What you had copied is back on the clipboard after dictating, also after two quick dictations.
 - `listener dictate --benchmark` times dictation and counts its mistakes, to compare versions and settings.
 - **Recordings**: paste a link to a video or drop in a file for a timed transcript and notes.

@@ -68,7 +68,7 @@ summary when you stop.
 
    | Permission | Used for | Where to change it |
    | --- | --- | --- |
-   | Microphone | "Me" | System Settings > Privacy & Security > Microphone |
+   | Microphone | "Me", and [dictation](#dictation) | System Settings > Privacy & Security > Microphone |
    | System Audio Recording | "Them" (default tap backend) | Privacy & Security > Screen & System Audio Recording, "System Audio Recording Only" |
    | Screen Recording | [Screen answers](#screen-answers), and "Them" with `capture.systemAudioBackend` set to `sck` | Same pane, "Screen & System Audio Recording" |
    | Speech Recognition | Only with `speech.provider` set to `apple`, and only if macOS asks | Privacy & Security > Speech Recognition |
@@ -471,9 +471,10 @@ microphone level while it listens, then ripples while it works.
   Neural Engine and made about a third fewer word errors than Apple's on the test calls.
   It downloads once (about 600 MB, into `Models/` in Listener's folder) and loads at
   launch; until it is ready, and for languages other than English, Apple's on-device
-  recognizer stands in (`dictation.recognizer` picks one for good). Audio comes from the
-  Mac's own microphone (`dictation.microphone`), so AirPods keep playing in high quality
-  instead of dropping into their call mode. The audio never leaves the Mac.
+  recognizer stands in on macOS 26 and later (`dictation.recognizer` picks one for
+  good). Audio comes from the Mac's own microphone (`dictation.microphone`), so AirPods
+  keep playing in high quality instead of dropping into their call mode. The audio never
+  leaves the Mac.
 - **Tidying** is done by Claude Sonnet 5.6, for $0.001 to $0.004 a dictation: least when
   one follows another within five minutes, while Claude still has the instructions in
   its cache. It drops fillers ("um", "you know") and stutters, keeps only
@@ -512,6 +513,7 @@ microphone level while it listens, then ripples while it works.
   went somewhere unexpected, **Copy Last Dictation** in the menu bar menu has it.
 - **Press enter** at the very end ("see you then, press enter") presses Return once the
   text is in, which sends a chat message; "press enter" on its own just presses Return.
+  Neither happens if you have moved to another app since you stopped.
   Anywhere else in what you say, it is typed as words.
 - **It learns your words.** For a minute after pasting, Listener reads the field the
   text went into. When you fix a name or term it got wrong ("Shavani" to "Shivani",
@@ -688,11 +690,11 @@ forever) are deleted when Listener starts.
 ## Settings
 
 Listener reads `~/Library/Application Support/Listener/settings.json`, or the file given
-with `--settings` (the app and the `live`, `replay`, `sessions`, `summarize` and
-`transcribe` commands accept it). The main window's **Settings** changes it for you, a value at a time, and
-**Open settings.json** at the bottom of its list opens it, creating a starter file with
-the values people change most. The file only needs the values you
-want to change: anything left out keeps its default, at every level.
+with `--settings`, which the app and every command that uses settings accept. The main
+window's **Settings** changes it for you, a value at a time, and **Open settings.json**
+at the bottom of its list opens it, creating a starter file with the values people
+change most. The file only needs the values you want to change: anything left out keeps
+its default, at every level.
 [`settings.example.json`](../settings.example.json) lists every option with its default.
 
 | Section | What it controls |

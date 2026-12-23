@@ -46,6 +46,9 @@ struct DictateCommand: AsyncParsableCommand {
         if [file, text, benchmark].compactMap(\.self).count > 1 {
             throw ValidationError("Give only one of --file, --text and --benchmark.")
         }
+        guard speed > 0, speed <= 20 else {
+            throw ValidationError("--speed must be more than 0 and at most 20.")
+        }
     }
 
     private var target: DictationTarget {

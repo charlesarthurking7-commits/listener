@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/charlesarthurking7-commits/listener/actions/workflows/ci.yml"><img src="https://github.com/charlesarthurking7-commits/listener/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-111?logo=apple" alt="macOS 15 or later">
-  <img src="https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white" alt="Swift 6.2">
+  <img src="https://img.shields.io/badge/Swift-6.2.3%2B-F05138?logo=swift&logoColor=white" alt="Swift 6.2.3 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-625EF0" alt="MIT licence"></a>
 </p>
 
@@ -128,7 +128,7 @@ tracked per call.
   whenever Listener is listening.
 - **Calls stay on your Mac**, under `~/Library/Application Support/Listener/sessions`,
   for 30 days. Audio is not kept unless you turn it on.
-- **Speech is recognised on the Mac** by default (macOS 26 and later); Google
+- **Speech is recognised on the Mac** by default (for calls, from macOS 26); Google
   Speech-to-Text in the EU is the alternative. What was said goes to Anthropic for
   answers and summaries, and the API key lives in the Keychain.
 - **Your screen is pictured only when you ask**, once, for an answer asked with the
@@ -146,8 +146,9 @@ consent. Tell the people on the call when Listener is listening.
 
 ## Requirements
 
-- Apple Silicon Mac, macOS 15 or later (macOS 26 or later for on-device speech).
-- Xcode 26.2 or later, or its Command Line Tools (`xcode-select --install`).
+- Apple Silicon Mac, macOS 15 or later. Calls need macOS 26 to be transcribed on the Mac
+  and use Google before that; English dictation and recordings only need macOS 15.
+- Xcode 26.2 (Swift 6.2.3) or later, or its Command Line Tools (`xcode-select --install`).
 - A microphone that works with the lid closed (the built-in mics are off in clamshell
   mode), and headphones on calls so the mic does not hear the other side.
 - An [Anthropic API key](https://console.anthropic.com/) for answers, summaries and
