@@ -92,4 +92,15 @@ struct ImportQueueTests {
         #expect(queue.startNext(onHold: true) == nil)
         #expect(queue.startNext()?.id == id)
     }
+
+    @Test func anImportHeldAfterItsTranscriptWasSavedDoesNotRunAgain() {
+        var queue = ImportQueue()
+        let id = queue.add(talk)
+        _ = queue.startNext()
+        queue.apply(.saved(URL(fileURLWithPath: "/recordings/talk")), to: id)
+
+        queue.requeue(id)
+
+        #expect(queue.isEmpty)
+    }
 }
