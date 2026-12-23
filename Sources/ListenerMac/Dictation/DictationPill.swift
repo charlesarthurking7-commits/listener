@@ -8,7 +8,7 @@ import SwiftUI
 /// just learned, shrunk to the capsule so nothing around it stops being clickable.
 @MainActor
 final class DictationPill: NSPanel {
-    private static let size = NSSize(width: 440, height: 64)
+    static let size = NSSize(width: 440, height: 66)
     private static let fade: TimeInterval = 0.15
 
     private let controller: DictationController
@@ -88,7 +88,7 @@ final class DictationPill: NSPanel {
             return
         }
         let size = fitting ? (contentView?.fittingSize ?? Self.size) : Self.size
-        let bottom = visible.minY + 6
+        let bottom = visible.minY + 16 - PillLayout.bottomGap
         setFrame(
             NSRect(x: visible.midX - size.width / 2, y: bottom, width: size.width, height: size.height), display: true)
     }
@@ -108,7 +108,8 @@ struct DictationPillView: View {
     let phase: DictationController.Phase
     let level: Double
     let undo: () -> Void
-    /// What the capsule showed last, kept while it fades out so it does not collapse.
+    /// What the capsule showed last, kept while it fades out so it does not collapse. A
+    /// timeline goes on redrawing in a hidden window, so `phase` decides whether one runs.
     @State private var shown = DictationController.Phase.idle
     /// When this dictation began, for the time beside the bars.
     @State private var listeningSince = Date()
@@ -144,7 +145,7 @@ struct DictationPillView: View {
                     .fill(Theme.recording)
                     .frame(width: 8, height: 8)
                 LevelBars(level: level)
-                TimelineView(.periodic(from: listeningSince, by: 1)) { context in
+                TimelineView(.animation(minimumInterval: 1 / 4, paused: phase != .listening)) { context in
                     Text(DisplayFormat.clock(context.date.timeIntervalSince(listeningSince)))
                         .monospacedDigit()
                         .foregroundStyle(Theme.secondaryText)
@@ -190,16 +191,9 @@ struct DictationPillView: View {
 }
 
 private enum PillLayout {
-    /// Clear space around the capsule for its shadow.
+    /// Clear space around the capsule for its shadow, which falls further below it.
     static let shadowRoom: CGFloat = 12
-    static let bottomGap: CGFloat = 10
-}
-
-/// Takes the click that lands on Undo even though the panel is never key.
-private final class FirstClickHostingView: NSHostingView<LivePill> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
+    static let bottomGap: CGFloat = 18
 }
 
 /// Bars whose height follows the microphone level, tallest in the middle.
@@ -221,8 +215,6 @@ private struct LevelBars: View {
 
 /// The same bars rippling while the speech is settled and tidied.
 private struct RippleBars: View {
-    /// The capsule keeps this look after it has faded out, and a timeline goes on
-    /// redrawing in a hidden window, so it runs only while there is tidying to show.
     let isRippling: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

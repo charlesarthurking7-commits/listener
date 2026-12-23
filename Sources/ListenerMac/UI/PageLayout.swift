@@ -14,6 +14,7 @@ struct Page<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .thinScrollBar()
         }
+        .scrollBarClearOfCorner()
     }
 }
 

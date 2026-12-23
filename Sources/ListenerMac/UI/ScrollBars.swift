@@ -8,6 +8,12 @@ extension View {
     func thinScrollBar() -> some View {
         background { ScrollBarStyler() }
     }
+
+    /// On a scroll view in the bottom right corner of a window, whose rounding would cut
+    /// the end of the scroll bar off.
+    func scrollBarClearOfCorner() -> some View {
+        contentMargins(.bottom, 10, for: .scrollIndicators)
+    }
 }
 
 private struct ScrollBarStyler: NSViewRepresentable {

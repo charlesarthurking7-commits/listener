@@ -24,6 +24,7 @@ struct DictionaryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .thinScrollBar()
         }
+        .scrollBarClearOfCorner()
     }
 }
 

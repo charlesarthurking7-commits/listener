@@ -167,6 +167,7 @@ private struct TranscriptWindow: View {
     @ViewBuilder private var conversation: some View {
         if model.hasTranscript {
             TranscriptView(model: model, inset: Theme.windowInset)
+                .scrollBarClearOfCorner()
         } else if model.phase == .starting {
             BeforeWords(title: "Starting", detail: "Connecting to the microphone and system audio.", model: model)
         } else {

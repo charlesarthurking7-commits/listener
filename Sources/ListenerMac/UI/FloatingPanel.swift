@@ -55,7 +55,7 @@ final class FloatingPanel: NSPanel {
         hasShadow = false
 
         let view = content { [weak self] in self?.fitContent(height: $0) }
-        let host = FirstClickHostingView(rootView: AnyView(view))
+        let host = FirstClickHostingView(rootView: view)
         // SwiftUI would hold the window to the height its content needs at the narrowest
         // width, where words take more lines.
         host.sizingOptions = []
@@ -82,6 +82,7 @@ final class FloatingPanel: NSPanel {
         if !setFrameUsingName(Self.frameName) {
             placeForFirstLaunch()
         }
+        bringBackOnScreen()
         setFrameAutosaveName(Self.frameName)
 
         for name in [NSWindow.didMoveNotification, NSWindow.didChangeScreenNotification] {
@@ -89,9 +90,28 @@ final class FloatingPanel: NSPanel {
                 self, selector: #selector(measureRoom), name: name, object: self)
         }
         NotificationCenter.default.addObserver(
-            self, selector: #selector(measureRoom), name: NSApplication.didChangeScreenParametersNotification,
+            self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification,
             object: nil)
         measureRoom()
+    }
+
+    /// AppKit does not always say that a window it was told to resize has moved, and a
+    /// window measured from where it was could grow past the bottom of the screen.
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        measureRoom()
+    }
+
+    @objc private func screensChanged() {
+        bringBackOnScreen()
+        measureRoom()
+    }
+
+    private func bringBackOnScreen() {
+        let placed = WindowPlacement.reachable(frame, on: NSScreen.screens.map(\.visibleFrame))
+        if placed != frame {
+            setFrame(placed, display: true)
+        }
     }
 
     @objc private func measureRoom() {
@@ -249,15 +269,14 @@ final class PanelRoom {
 }
 
 /// Buttons in a window that is not key would otherwise swallow the first click.
-private final class FirstClickHostingView: NSHostingView<AnyView> {
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
 }
 
 /// A background that moves the window when dragged. SwiftUI content does not reliably
-/// count as window background for `isMovableByWindowBackground`, and the title bar it
-/// would otherwise be dragged by is hidden under the header.
+/// count as window background for `isMovableByWindowBackground`.
 struct WindowDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         DragView()

@@ -21,7 +21,7 @@ struct AnswerCardView: View {
                 AnswerHeader(card: card, model: model)
                     .frame(height: Self.headerHeight)
                     .padding(.horizontal, Theme.windowInset)
-                AnswerContent(card: card, blocks: model.answerBlocks, maxTextHeight: maxTextHeight)
+                AnswerContent(card: card, blocks: model.answerBlocks, maxTextHeight: textHeight)
                 if let solution = model.waitingSolution {
                     WaitingSolution(solution: solution, model: model)
                         .padding(.horizontal, Theme.windowInset)
@@ -32,6 +32,11 @@ struct AnswerCardView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(card.tier == .recap ? "Recap so far" : "Suggested answer")
         }
+    }
+
+    /// The solution's row under a plan comes out of the room for its words.
+    private var textHeight: CGFloat {
+        model.waitingSolution == nil ? maxTextHeight : maxTextHeight - WaitingSolution.height - Self.spacing
     }
 }
 
@@ -125,6 +130,10 @@ private struct WaitingSolution: View {
     let solution: AnswerCard
     let model: CallModel
 
+    private static let buttonHeight: CGFloat = 32
+    private static let topPadding: CGFloat = 6
+    static let height = topPadding + buttonHeight
+
     var body: some View {
         Button(action: model.showWaitingSolution) {
             HStack(spacing: 8) {
@@ -142,10 +151,10 @@ private struct WaitingSolution: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 32)
+            .frame(height: Self.buttonHeight)
         }
         .buttonStyle(RowButtonStyle(isOn: true))
-        .padding(.top, 6)
+        .padding(.top, Self.topPadding)
         .help("Show the solution")
         .accessibilityLabel(label)
         .accessibilityHint("Shows the solution")

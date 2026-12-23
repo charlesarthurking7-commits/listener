@@ -327,7 +327,7 @@ import ListenerCore
             ]
             for (name, phase) in phases {
                 let pill = Backdrop.window(
-                    size: NSSize(width: 440, height: 64), DictationPillView(phase: phase, level: 0.7) {})
+                    size: DictationPill.size, DictationPillView(phase: phase, level: 0.7) {})
                 pill.level = .floating
                 pill.setFrameOrigin(NSPoint(x: backdrop.frame.midX - 220, y: backdrop.frame.midY - 20))
                 pill.orderFrontRegardless()
