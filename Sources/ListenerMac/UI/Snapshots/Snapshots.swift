@@ -10,7 +10,6 @@ public enum Snapshots {
     /// called from the program's synchronous entry point, like the app itself.
     public static func run(into folder: URL) -> Never {
         let app = NSApplication.shared
-        Fonts.register()
         app.setActivationPolicy(.regular)
         Task {
             let photographer = Photographer(folder: folder)

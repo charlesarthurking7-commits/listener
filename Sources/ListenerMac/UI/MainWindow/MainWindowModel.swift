@@ -43,12 +43,12 @@ final class MainWindowModel {
 
         var symbol: String {
             switch self {
-            case .calls: "phone"
+            case .calls: "waveform"
             case .recordings: "play.rectangle"
-            case .callTypes: "square.grid.2x2"
-            case .dictionary: "book.closed"
-            case .insights: "chart.xyaxis.line"
-            case .settings: "gearshape"
+            case .callTypes: "text.alignleft"
+            case .dictionary: "character.book.closed"
+            case .insights: "chart.bar"
+            case .settings: "slider.horizontal.3"
             }
         }
     }

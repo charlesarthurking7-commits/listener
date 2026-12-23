@@ -9,7 +9,6 @@ public enum ListenerApplication {
     /// or the main queue (and with it the main actor) would never be drained.
     public static func run(environment: AppEnvironment) -> Never {
         let app = NSApplication.shared
-        Fonts.register()
         if let appearance = environment.appearance {
             app.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }
