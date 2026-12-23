@@ -29,15 +29,15 @@ public struct SampleHome {
 
     /// The folder a call in progress has: words, but no end yet.
     public func startCall() throws -> URL {
-        let store = try SessionStore(
-            root: SessionStore.root(for: settings.storage, paths: paths), startedAt: now.addingTimeInterval(-767))
+        let start = now.addingTimeInterval(-SampleCall.length)
+        let store = try SessionStore(root: SessionStore.root(for: settings.storage, paths: paths), startedAt: start)
         for turn in SampleCall.turns {
             try store.append(turn)
         }
         try store.write(
             SessionRecord(
-                startedAt: now.addingTimeInterval(-767), channels: [], speechProvider: "Apple", settings: settings,
-                call: CallContext(callType: "Client call")))
+                startedAt: start, channels: [], speechProvider: "Apple", settings: settings,
+                call: CallContext(callType: CallTypeLibrary.defaultType)))
         try store.close()
         return store.directory
     }
@@ -70,7 +70,9 @@ public struct SampleHome {
     }
 
     private static let calls = [
-        Call(daysAgo: 0, at: (9, 32), minutes: 6.9, type: "Client call", answers: 5, cost: 0.21, isFeatured: true),
+        Call(
+            daysAgo: 0, at: (9, 32), minutes: SampleCall.length / 60, type: "Client call", answers: 5, cost: 0.21,
+            isFeatured: true),
         Call(daysAgo: 0, at: (8, 45), minutes: 14.2, title: "Stand-up: queue alerts and the release", cost: 0.05),
         Call(
             daysAgo: 1, at: (15, 5), minutes: 48.6, type: "Client call",
@@ -81,7 +83,7 @@ public struct SampleHome {
         Call(daysAgo: 1, at: (11, 30), minutes: 21.4, answers: 1, cost: 0.03),
         Call(daysAgo: 2, at: (16, 0), minutes: 3.1, summaryDue: true),
         Call(
-            daysAgo: 3, at: (10, 0), minutes: 52.8, type: "Interview", title: "Platform engineer, second round",
+            daysAgo: 3, at: (10, 0), minutes: 52.8, type: "Sales call", title: "Marlbeck Foods: first demo",
             openItems: 1, doneItems: 2, answers: 12, cost: 0.64),
         Call(
             daysAgo: 6, at: (14, 15), minutes: 33.0, type: "Client call",
@@ -204,10 +206,10 @@ public struct SampleHome {
             try String(repeating: Self.paragraph, count: repeats)
                 .write(to: client.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
-        let interview = library.folder(for: "Interview")
-        for (name, repeats) in [(CallTypeLibrary.storiesFile, 14), ("Role description.md", 18)] {
+        let sales = library.folder(for: "Sales call")
+        for (name, repeats) in [(CallTypeLibrary.storiesFile, 14), ("Price list.md", 18)] {
             try String(repeating: Self.paragraph, count: repeats)
-                .write(to: interview.appendingPathComponent(name), atomically: true, encoding: .utf8)
+                .write(to: sales.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
     }
 
@@ -221,8 +223,8 @@ public struct SampleHome {
             """
         ),
         (
-            "Interview",
-            "Answer from my stories, with the result first. If I have no story for it, say how I'd go about it."
+            "Sales call",
+            "Answer with a customer's story where one fits, the result first. Never offer a discount."
         ),
         ("Supplier call", "Short and friendly. Ask for the price in writing before agreeing to anything."),
     ]

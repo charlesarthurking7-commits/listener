@@ -56,6 +56,9 @@ public enum SampleCall {
         return turns
     }()
 
+    /// Seconds from the first word to the end.
+    public static let length = (turns.last?.end ?? 0) + 6
+
     /// One of each kind, oldest first.
     static let answers: [AnswerRecord] = [
         answer(id: 1, .quick, at: 16, SampleAnswers.quick, firstWordMs: 820),
@@ -82,7 +85,7 @@ public enum SampleCall {
     }
 
     /// A call `seconds` in, with everything said so far, and Hannah still talking.
-    public static func listening(for seconds: Double = 767, turns count: Int = turns.count, now: Date = Date())
+    public static func listening(for seconds: Double = length, turns count: Int = turns.count, now: Date = Date())
         -> CallViewState
     {
         var state = CallViewState()

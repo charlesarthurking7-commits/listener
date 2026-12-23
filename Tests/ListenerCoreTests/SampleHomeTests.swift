@@ -31,6 +31,9 @@ struct SampleHomeTests {
             let featured = try #require(calls.first { $0.title?.hasPrefix("Kestrelmoor Markets: delayed") == true })
             let detail = try CallLibrary.detail(in: featured.directory)
             #expect(detail.turns == SampleCall.turns)
+            // Its picture of who spoke when would otherwise end in silence.
+            let lastWord = try #require(detail.turns.last?.end)
+            #expect(try #require(featured.duration) - lastWord < 10)
             #expect(detail.answers.count == 5)
             #expect(detail.summary?.myOpenActionItems == 3)
             #expect(detail.summary?.email != nil)
@@ -45,7 +48,7 @@ struct SampleHomeTests {
             #expect(recordings.allSatisfy { $0.recording != nil && $0.hasSummary })
 
             let library = CallTypeLibrary(paths: home.paths)
-            #expect(library.names() == ["Client call", "Interview", "Supplier call", "Work call"])
+            #expect(library.names() == ["Client call", "Sales call", "Supplier call", "Work call"])
             let tokens = library.load("Client call").files.reduce(0) { $0 + $1.tokens }
             #expect((12_000..<CallTypeLibrary.documentBudgetTokens).contains(tokens))
 

@@ -37,6 +37,8 @@ import ListenerCore
         let folder: URL
         var failures: [String] = []
         private var pictures = 0
+        /// The state each picture is of. Two that come out the same show less than they claim.
+        private var states: [Data: String] = [:]
         private var openMenu: CGImage?
         /// Where the windows are put, and its pixels to the point.
         private var studio = NSRect.zero
@@ -67,6 +69,7 @@ import ListenerCore
             scale = screen.backingScaleFactor
             print("Pictures are taken at \(Int(scale))x on \(screen.localizedName), \(studio)")
 
+            await setScrollBars(staysInView: false)
             let home = SampleHome(paths: ListenerPaths(home: scratch.appendingPathComponent("home")))
             try home.write()
             try await pictureMainWindow(home)
@@ -74,8 +77,17 @@ import ListenerCore
             await pictureFloatingWindow(home.paths)
             await pictureDictation()
             await pictureMenuBar(home.paths)
+            await pictureScrollBars(home.paths)
             print("Wrote \(pictures) pictures to \(folder.path)")
             withExtendedLifetime(studioScreen) {}
+        }
+
+        /// As macOS sets them for someone with a trackpad, or with a mouse.
+        private func setScrollBars(staysInView: Bool) async {
+            UserDefaults.standard.set(staysInView ? "Always" : "WhenScrolling", forKey: "AppleShowScrollBars")
+            DistributedNotificationCenter.default().postNotificationName(
+                Notification.Name("AppleShowScrollBarsSettingChanged"), object: nil, deliverImmediately: true)
+            await wait { NSScroller.preferredScrollerStyle == (staysInView ? .legacy : .overlay) }
         }
 
         // MARK: The main window
@@ -256,6 +268,15 @@ import ListenerCore
             await shoot("saved", Self.saved(writingSummary: false))
             await shoot("saved-writing", Self.saved(writingSummary: true))
 
+            // The other pictures are put together from the windows alone, which may leave out the blur.
+            stage.pose(Self.answer("deep"), width: 400, drop: 60)
+            try? await Task.sleep(for: .milliseconds(500))
+            if let screen = WindowCamera.pictureOfScreen(in: stage.panel.frame.insetBy(dx: -28, dy: -28)) {
+                save(screen, as: "window-deep-screen")
+            } else {
+                print("Listener may not picture the screen here")
+            }
+
             for transparency in [WindowTransparency.solid, .clear] {
                 stage.call.setTransparency(transparency)
                 await shoot("\(transparency)-listening", SampleCall.listening())
@@ -274,6 +295,28 @@ import ListenerCore
             await shoot(
                 "solid-transcript-answer", page: CGRect(x: 60, y: 450, width: 300, height: 200), Self.answer("quick"))
             stage.panel.orderOut(nil)
+            backdrop.orderOut(nil)
+        }
+
+        /// Both windows with scroll bars that stay in view.
+        private func pictureScrollBars(_ paths: ListenerPaths) async {
+            await setScrollBars(staysInView: true)
+            let main = MainStage(environment(paths))
+            main.controller.show(.calls)
+            place(main.controller.window)
+            await wait { main.model.calls.detail != nil }
+            main.model.calls.tab = .transcript
+            await picturePage("scroll-bars-calls-transcript", main.controller.window)
+            main.controller.window.close()
+
+            let backdrop = Backdrop.window(size: NSSize(width: 900, height: 940), Backdrop())
+            backdrop.setFrameOrigin(NSPoint(x: studio.midX - 450, y: studio.minY))
+            backdrop.orderFrontRegardless()
+            let floating = FloatingStage(environment(paths), over: backdrop)
+            floating.call.toggleTranscriptInCall()
+            floating.pose(Self.answer("quick"), width: 400, drop: 60)
+            await picture("scroll-bars-window-transcript", floating.panel, over: backdrop)
+            floating.panel.orderOut(nil)
             backdrop.orderOut(nil)
         }
 
@@ -395,7 +438,9 @@ import ListenerCore
             let icons = Backdrop.window(size: NSSize(width: 240, height: 48), MenuBarIcons())
             centre(icons)
             icons.orderFrontRegardless()
-            await picture("menu-bar-icons", icons)
+            // Shows both appearances side by side.
+            try? await Task.sleep(for: .milliseconds(350))
+            save(WindowCamera.picture(of: [icons]), as: "menu-bar-icons")
             icons.orderOut(nil)
         }
 
@@ -416,7 +461,8 @@ import ListenerCore
                 }
             }
             RunLoop.main.add(timer, forMode: .common)
-            menu.popUp(positioning: nil, at: NSPoint(x: 90, y: 680), in: backdrop.contentView)
+            menu.popUp(
+                positioning: nil, at: NSPoint(x: backdrop.frame.minX + 90, y: backdrop.frame.maxY - 20), in: nil)
         }
 
         // MARK: Taking pictures
@@ -464,6 +510,11 @@ import ListenerCore
             let area = page.map { $0.applying(CGAffineTransform(scaleX: scale, y: scale)) } ?? whole
             if WindowCamera.isEmpty(image, in: area) {
                 failures.append("Nothing shows on \(name)")
+            }
+            // Clear is dark in both modes, so one state may look the same in each.
+            let state = name.replacing(/-(light|dark)$/, with: "")
+            if let other = states.updateValue(state, forKey: png), other != state {
+                failures.append("\(name) looks the same as \(other)")
             }
             do {
                 try png.write(to: folder.appendingPathComponent("\(name).png"))
