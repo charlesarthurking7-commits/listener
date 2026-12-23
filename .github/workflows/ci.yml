@@ -208,6 +208,39 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Trial: is this label quicker to get, and does the app work on the oldest macOS it names?
+  macos-15:
+    name: Trial on macOS 15
+    runs-on: macos-15
+    concurrency:
+      group: macos-15-${{ github.ref }}
+      cancel-in-progress: false
+    continue-on-error: true
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: sw_vers && swift --version
+      - run: swift build --product ListenerPackageTests --disable-index-store
+      - run: swift test --skip-build
+        timeout-minutes: 5
+      - run: scripts/build-app.sh
+        if: ${{ !cancelled() }}
+      - run: scripts/package-app.sh && scripts/verify-app.sh
+      - name: The hardened runtime with Core ML and yt-dlp
+        timeout-minutes: 12
+        run: |
+          listener=build/Listener.app/Contents/MacOS/listener
+          "$listener" transcribe --no-summary Fixtures/delayed-executions/them.wav
+          brew install --quiet yt-dlp
+          python3 -m http.server 8765 --directory Fixtures &
+          sleep 2
+          "$listener" transcribe --no-summary http://127.0.0.1:8765/delayed-executions/them.wav
+
   # The one check that branch protection needs to require.
   passed:
     name: CI passed
