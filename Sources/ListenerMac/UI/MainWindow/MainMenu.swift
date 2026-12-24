@@ -14,7 +14,7 @@ enum MainMenu {
             withTitle: "About Listener", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: "")
         app.addItem(.separator())
-        app.addItem(ClosureItem(title: "Settings…", keyEquivalent: ",", perform: openSettings))
+        app.addItem(ClosureMenuItem(title: "Settings…", keyEquivalent: ",", perform: openSettings))
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Listener", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let others = app.addItem(
@@ -40,7 +40,7 @@ enum MainMenu {
 
         let view = submenu(in: menu, title: "View")
         for (index, section) in MainWindowModel.Section.allCases.enumerated() {
-            view.addItem(ClosureItem(title: section.title, keyEquivalent: "\(index + 1)") { showSection(section) })
+            view.addItem(ClosureMenuItem(title: section.title, keyEquivalent: "\(index + 1)") { showSection(section) })
         }
 
         let window = submenu(in: menu, title: "Window")
@@ -60,22 +60,23 @@ enum MainMenu {
         menu.addItem(item)
         return submenu
     }
+}
 
-    private final class ClosureItem: NSMenuItem {
-        private let perform: () -> Void
+/// A menu item that runs a closure, so a menu needs no selector per action.
+final class ClosureMenuItem: NSMenuItem {
+    private let perform: () -> Void
 
-        init(title: String, keyEquivalent: String, perform: @escaping () -> Void) {
-            self.perform = perform
-            super.init(title: title, action: #selector(run), keyEquivalent: keyEquivalent)
-            target = self
-        }
+    init(title: String, keyEquivalent: String = "", perform: @escaping () -> Void) {
+        self.perform = perform
+        super.init(title: title, action: #selector(run), keyEquivalent: keyEquivalent)
+        target = self
+    }
 
-        required init(coder: NSCoder) {
-            fatalError("ClosureItem is created in code only")
-        }
+    required init(coder: NSCoder) {
+        fatalError("ClosureMenuItem is created in code only")
+    }
 
-        @objc private func run() {
-            perform()
-        }
+    @objc private func run() {
+        perform()
     }
 }

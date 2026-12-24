@@ -194,7 +194,7 @@ struct SpeechChannelTests {
         for mark in Int16(0)..<3 {
             speech.send(frame(mark, at: Double(mark) / 10))
         }
-        #expect(await eventually { provider.streams.count == 1 })
+        try #require(await eventually { provider.streams.count == 1 })
         speech.finish()
         await speech.waitUntilDone()
         #expect(await provider.streams[0].frameMarks == [0, 1, 2])
@@ -206,7 +206,7 @@ struct SpeechChannelTests {
         let log = OutputLog()
         let speech = channel(provider, log: log)
         speech.send(frame(0, at: 0))
-        #expect(await eventually { provider.streams.count == 2 })
+        try #require(await eventually { provider.streams.count == 2 })
         speech.send(frame(1, at: 0.1))
         speech.finish()
         await speech.waitUntilDone()
@@ -240,7 +240,7 @@ struct SpeechChannelTests {
         for mark in Int16(0)..<3 {
             speech.send(frame(mark, at: Double(mark) / 10))
         }
-        #expect(await eventually { provider.streams.count == 2 })
+        try #require(await eventually { provider.streams.count == 2 })
         speech.finish()
         await speech.waitUntilDone()
         #expect(await provider.streams[1].frameMarks == [0, 1, 2])

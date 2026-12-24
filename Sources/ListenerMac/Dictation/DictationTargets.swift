@@ -4,6 +4,7 @@ import ListenerCore
 /// Where dictated text goes, as the clean-up sees it, the font at the cursor for pasting
 /// a formatted list in, and the field and cursor position for watching for corrections.
 struct DictationDestination {
+    var app: NSRunningApplication?
     var target = DictationTarget()
     var font: NSFont?
     var field: AXUIElement?
@@ -21,22 +22,40 @@ enum DictationTargets {
     /// the names in an email being answered.
     static let contextCharacters = 500
 
+    /// Asks the app in front to have its text ready to read, which it does in its own time.
+    static func prepare() {
+        // For every element: a timeout set on an app doesn't cover the fields inside it.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), timeout)
+        guard let app = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            return
+        }
+        Task.detached {
+            _ = requestAccessibilityTree(of: AXUIElementCreateApplication(app))
+        }
+    }
+
+    /// Chromium and Electron apps only build their accessibility tree when asked.
+    private nonisolated static func requestAccessibilityTree(of app: AXUIElement) -> AXError {
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, NSNumber(value: true))
+    }
+
     static func current() -> DictationDestination {
         guard let app = NSWorkspace.shared.frontmostApplication else {
             return DictationDestination()
         }
         let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, timeout)
-        // Chromium and Electron apps only build their accessibility tree when asked.
-        AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        var target = DictationTarget(
-            appName: app.localizedName, bundleID: app.bundleIdentifier,
-            windowTitle: element.child(kAXFocusedWindowAttribute)?.string(kAXTitleAttribute))
+        var target = DictationTarget(appName: app.localizedName, bundleID: app.bundleIdentifier)
+        // An app that is hanging would hold up each of the dozen questions below in turn.
+        guard requestAccessibilityTree(of: element) != .cannotComplete else {
+            Log.dictation.info("\(app.localizedName ?? "?", privacy: .public) is not answering")
+            return DictationDestination(app: app, target: target)
+        }
+        target.windowTitle = element.child(kAXFocusedWindowAttribute)?.string(kAXTitleAttribute)
         guard let field = element.child(kAXFocusedUIElementAttribute),
             field.string(kAXSubroleAttribute) != kAXSecureTextFieldSubrole
         else {
             Log.dictation.debug("No text field has the focus in \(app.localizedName ?? "?", privacy: .public)")
-            return DictationDestination(target: target)
+            return DictationDestination(app: app, target: target)
         }
         (target.textBeforeCursor, target.textAfterCursor) = textAroundCursor(in: field)
         let font = cursorFont(in: field)
@@ -48,7 +67,7 @@ enum DictationTargets {
             before the cursor and \(target.textAfterCursor?.count ?? -1) after, \
             font \(font == nil ? "unknown" : "known", privacy: .public), position \(cursor ?? -1)
             """)
-        return DictationDestination(target: target, font: font, field: field, cursor: cursor)
+        return DictationDestination(app: app, target: target, font: font, field: field, cursor: cursor)
     }
 
     /// The font of the character before the cursor, or after it at the start, as Cocoa

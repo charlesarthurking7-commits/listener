@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="App/AppIcon.svg" width="112" alt="Listener's icon: a white L on ink with a blue cursor waiting after it">
+  <img src="docs/images/icon.png" width="112" alt="Listener's icon: both sides of a call as bars, yours above the line in cyan and theirs below it">
 </p>
 
 <h1 align="center">Listener</h1>
@@ -12,12 +12,12 @@
 <p align="center">
   <a href="https://github.com/charlesarthurking7-commits/listener/actions/workflows/ci.yml"><img src="https://github.com/charlesarthurking7-commits/listener/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-111?logo=apple" alt="macOS 15 or later">
-  <img src="https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white" alt="Swift 6.2">
+  <img src="https://img.shields.io/badge/Swift-6.2.3%2B-F05138?logo=swift&logoColor=white" alt="Swift 6.2.3 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-625EF0" alt="MIT licence"></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/main-window.png" width="900" alt="The main window: calls grouped by day, and a call's summary with its length, who spoke when, and your action items">
+  <img src="docs/images/main-window.png" width="900" alt="The main window: calls grouped by day, and a call's page with who spoke when, its length and cost, and what is yours to do">
 </p>
 
 Listener sits in your menu bar. Start a call and it transcribes you and everyone else
@@ -29,7 +29,7 @@ a video, or a recording, and it transcribes that too.
 
 ## On a call
 
-<img src="docs/images/floating-window.png" width="380" align="right" alt="The floating window during a call: a red recording chip with the time, the switch between the six answers, and a deep answer with a note for you">
+<img src="docs/images/floating-window.png" width="380" align="right" alt="The floating window during a call: the red recording light with the time, the six answers to ask for, and a deep answer with a note for you">
 
 - **Both sides, live.** Your microphone is "You" and the Mac's audio is "Them", through
   a Core Audio tap: no virtual audio driver to install.
@@ -85,7 +85,7 @@ same from the terminal.
 
 ## Dictation, in any app
 
-<img src="docs/images/insights.png" width="900" alt="The Insights page in dark mode: words dictated, words per minute against typing, time saved, the apps dictated into, a streak with a square for each day, and the last 30 days of calls">
+<img src="docs/images/insights.png" width="900" alt="The Insights page in dark mode: words dictated, time saved and the streak, then a bar for each day, speed against typing, the apps dictated into, and the last 30 days of calls">
 
 Press fn twice, speak, and press fn again. The words are recognised on the Mac by
 Parakeet Ultra on the Neural Engine, then tidied by Claude for the app you are typing
@@ -124,13 +124,13 @@ tracked per call.
 ## Privacy
 
 - **Nothing is recorded until you press Start**, and while Listener listens a pulsing
-  red chip and a filled menu bar icon say so. The window can hide its contents from
+  red light and a filled menu bar icon say so. The window can hide its contents from
   screen sharing, and Settings can take Listener out of the Dock and the menu bar. The
   recording itself is never hidden from you: macOS shows its own orange microphone dot
   whenever Listener is listening.
 - **Calls stay on your Mac**, under `~/Library/Application Support/Listener/sessions`,
   for 30 days. Audio is not kept unless you turn it on.
-- **Speech is recognised on the Mac** by default (macOS 26 and later); Google
+- **Speech is recognised on the Mac** by default (for calls, from macOS 26); Google
   Speech-to-Text in the EU is the alternative. What was said goes to Anthropic for
   answers and summaries, and the API key lives in the Keychain.
 - **Your screen is pictured only when you ask**, once, for an answer asked with the
@@ -148,8 +148,9 @@ consent. Tell the people on the call when Listener is listening.
 
 ## Requirements
 
-- Apple Silicon Mac, macOS 15 or later (macOS 26 or later for on-device speech).
-- Xcode 26 or later, or its Command Line Tools (`xcode-select --install`).
+- Apple Silicon Mac, macOS 15 or later. Calls need macOS 26 to be transcribed on the Mac
+  and use Google before that; English dictation and recordings only need macOS 15.
+- Xcode 26.2 (Swift 6.2.3) or later, or its Command Line Tools (`xcode-select --install`).
 - A microphone that works with the lid closed (the built-in mics are off in clamshell
   mode), and headphones on calls so the mic does not hear the other side.
 - An [Anthropic API key](https://console.anthropic.com/) for answers, summaries and
@@ -214,10 +215,12 @@ command run straight from Terminal gets its permissions through your terminal ap
 swift build                  # everything (the macOS targets build only on macOS)
 swift test                   # ListenerCore, GoogleSpeech and ClaudeAPI tests, also on Linux
 scripts/build-app.sh         # release app bundle
+scripts/package-app.sh       # pack it into build/Listener.dmg
+scripts/verify-app.sh        # check that disk image as someone who downloaded it would meet it
 swift format lint --strict --recursive Sources Tests Package.swift Tools/SpeechBench/Sources Tools/SpeechBench/Package.swift
 swift format --in-place --recursive Sources Tests Package.swift Tools/SpeechBench/Sources Tools/SpeechBench/Package.swift
 scripts/generate-protos.sh   # regenerate the Speech-to-Text gRPC client
-python3 scripts/make-icon.py # redraw the app icon (needs rsvg-convert: brew install librsvg)
+python3 scripts/make-icon.py # redraw the app icon (needs Pillow: pip3 install pillow)
 ```
 
 Build release binaries with `scripts/build-app.sh` rather than `swift build -c release`.
@@ -240,13 +243,18 @@ Tests/                 swift-testing suites, including end-to-end runs on the fi
 Fixtures/              three invented broker calls (two channels plus script) for replay;
                        see Fixtures/README.md to regenerate them
 Protos/                trimmed Speech-to-Text v2 proto the gRPC client is generated from
-App/                   Info.plist, the fonts and the app icon, which scripts/make-icon.py
-                       draws
+App/                   Info.plist, entitlements and the app icon, which
+                       scripts/make-icon.py draws
 ```
 
-[CI](.github/workflows/ci.yml) lints and runs the tests on Linux for every push, and on
-a macOS runner builds and tests the package, bundles the app and replays a fixture call
-through it.
+[CI](.github/workflows/ci.yml) runs on every push. It lints the code, the workflows and the
+scripts, looks for leaked secrets and packages with known vulnerabilities, and runs the
+tests on Linux and macOS. On the Mac it also builds the app, packs it in a disk image and
+checks that download: signature, entitlements, version, and a fixture call replayed through
+it. Every run keeps its disk image for a week.
+
+A version tag puts a build through the same checks, then signs, notarises and publishes it:
+see [docs/RELEASING.md](docs/RELEASING.md). [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 ## Credits
 
@@ -255,9 +263,6 @@ by moondream, a post-training of NVIDIA's
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), both under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), run through
 [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0).
-
-The app is set in [Geist and Geist Mono](https://github.com/vercel/geist-font) by Vercel,
-under the [SIL Open Font License 1.1](App/Fonts/OFL.txt).
 
 ## Licence
 

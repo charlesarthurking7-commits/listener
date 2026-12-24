@@ -110,13 +110,25 @@ final class SettingsLoaderTests {
             #"{"colour": "red", "storage": {"retentionDay": 5, "saveAudio": true}, "speech": {"googleProjectID": "p"}}"#
         )
         #expect(settings.storage.saveAudio)
-        #expect(settings.storage.retentionDays == 30)
         #expect(settings.speech.googleProjectID == "p")
         #expect(
             warnings == [
                 "Unknown setting \"colour\" was ignored. settings.example.json lists every option.",
                 "Unknown setting \"storage.retentionDay\" was ignored. settings.example.json lists every option.",
+                "Old calls and recordings are kept until that is fixed.",
             ])
+    }
+
+    /// The misspelt key may be the one that says how long to keep calls.
+    @Test(arguments: [
+        (#"{"storage": {"retentionDay": 0}}"#, 0),
+        (#"{"Storage": {"retentionDays": 0}}"#, 0),
+        (#"{"storage": {"retentionDay": 0, "retentionDays": 90}}"#, 90),
+        (#"{"colour": "red"}"#, 30),
+        (#"{"notes": {"url": "https://example.com"}}"#, 30),
+    ])
+    func aMisspeltStorageSettingKeepsEveryCall(json: String, retentionDays: Int) throws {
+        #expect(try decode(json).0.storage.retentionDays == retentionDays)
     }
 
     @Test func missingDefaultFileGivesDefaults() throws {

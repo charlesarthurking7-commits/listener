@@ -15,6 +15,8 @@ public struct WAVAudio: Equatable, Sendable {
     public let samples: [Int16]
 
     public var frameCount: Int { samples.count / channelCount }
+    /// In seconds.
+    public var duration: Double { Double(frameCount) / Double(sampleRate) }
 }
 
 /// Streams 16-bit mono PCM to disk. The header sizes are patched in `finish()`; until

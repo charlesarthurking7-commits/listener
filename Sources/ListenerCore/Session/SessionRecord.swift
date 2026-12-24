@@ -74,6 +74,8 @@ public struct SessionRecord: Sendable, Codable, Equatable {
     /// A summary was asked for and has not been written: the app quit or crashed while
     /// writing it, or it failed. The next launch tries once more.
     public var summaryDue: Bool?
+    /// The last try ended without one, so a summary that is due is not being written now.
+    public var summaryFailed: Bool?
     /// The call type picked before Start, and the names of its documents. The documents
     /// themselves are in context.json.
     public var callType: String?
@@ -92,6 +94,7 @@ public struct SessionRecord: Sendable, Codable, Equatable {
         cost: CostSummary = CostSummary(),
         summaryFile: String? = nil,
         summaryDue: Bool = false,
+        summaryFailed: Bool = false,
         call: CallContext = .none,
         recording: Recording? = nil
     ) {
@@ -107,6 +110,7 @@ public struct SessionRecord: Sendable, Codable, Equatable {
         self.cost = cost
         self.summaryFile = summaryFile
         self.summaryDue = summaryDue ? true : nil
+        self.summaryFailed = summaryFailed ? true : nil
         if call != .none {
             callType = call.callType
             documents = call.documents.map(\.name)

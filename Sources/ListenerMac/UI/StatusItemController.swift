@@ -1,8 +1,8 @@
 import AppKit
 import ListenerCore
 
-/// The menu bar icon and its menu. The icon is a template waveform like any other menu
-/// bar extra, filled while listening.
+/// The menu bar icon and its menu. The icon is a template image like any other menu bar
+/// extra, filled while listening.
 /// Hotkeys show right-aligned in the titles rather than as key equivalents, so pressing
 /// one while the menu is open cannot fire twice.
 @MainActor
@@ -46,34 +46,40 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard let button = statusItem.button else {
             return
         }
-        let glyph = Self.mark(filled: listening)
-        let image = hiddenFromSharing ? Self.withDot(glyph) : glyph
-        image.isTemplate = true
         let state = [listening ? "listening" : "not listening", hiddenFromSharing ? "hidden from screen sharing" : nil]
             .compactMap { $0 }.joined(separator: ", ")
+        let image = Self.icon(listening: listening, hiddenFromSharing: hiddenFromSharing)
         image.accessibilityDescription = "Listener, \(state)"
         button.image = image
         button.toolTip = "Listener: \(state)"
     }
 
-    /// The app icon's L and cursor, on whole points so it is sharp on any display: alone,
-    /// or cut out of a filled tile.
+    static func icon(listening: Bool, hiddenFromSharing: Bool) -> NSImage {
+        let glyph = mark(filled: listening)
+        let image = hiddenFromSharing ? withDot(glyph) : glyph
+        image.isTemplate = true
+        return image
+    }
+
+    /// The app icon's two sides of a call, on whole points so it is sharp on any display:
+    /// alone, or cut out of a filled tile.
     private static func mark(filled: Bool) -> NSImage {
-        let stroke: CGFloat = 2
-        let (height, foot, gap, cursor): (CGFloat, CGFloat, CGFloat, CGFloat) = filled ? (8, 4, 1, 3) : (12, 6, 2, 5)
-        let width = foot + gap + cursor
-        return NSImage(size: NSSize(width: filled ? 16 : width + 2, height: 16), flipped: false) { rect in
-            let left = (rect.width - width) / 2
-            let bottom = (rect.height - height) / 2
+        let up: [CGFloat] = filled ? [2, 5, 3, 4] : [3, 7, 4, 6, 2]
+        let down: [CGFloat] = filled ? [2, 3, 5, 2] : [2, 4, 6, 3, 2]
+        let (bar, step, split): (CGFloat, CGFloat, CGFloat) = (2, 3, 1)
+        let width = CGFloat(up.count) * step - (step - bar)
+        return NSImage(size: NSSize(width: filled ? 17 : width + 2, height: 16), flipped: false) { rect in
             if filled {
                 NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
             }
-            for bar in [
-                NSRect(x: left, y: bottom, width: stroke, height: height),
-                NSRect(x: left, y: bottom, width: foot, height: stroke),
-                NSRect(x: left + foot + gap, y: bottom, width: cursor, height: stroke),
-            ] {
-                bar.fill(using: filled ? .destinationOut : .sourceOver)
+            for index in up.indices {
+                let x = (rect.width - width) / 2 + CGFloat(index) * step
+                for side in [
+                    NSRect(x: x, y: 8, width: bar, height: up[index]),
+                    NSRect(x: x, y: 8 - split - down[index], width: bar, height: down[index]),
+                ] {
+                    side.fill(using: filled ? .destinationOut : .sourceOver)
+                }
             }
             return true
         }
@@ -118,7 +124,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             Entry("New Plan for My Screen", AnswerKind.plan.symbol, .newPlan, enabled: state.canAsk) {
                 $0.model.askForNewPlan()
             },
-            Entry("Keep This Page for the Plan", Theme.keptPagesSymbol, .keepPage, enabled: state.canAsk) {
+            Entry("Keep This Page for the Plan", AnswerKind.keptPagesSymbol, .keepPage, enabled: state.canAsk) {
                 $0.model.keepPage()
             },
             Entry("Solution for My Screen", AnswerKind.solution.symbol, .solution, enabled: state.canAsk) {
@@ -128,20 +134,20 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 $0.model.ask(.screen)
             },
         ]
-        let tabStop = shortcutTabStop(for: entries)
+        let window = Entry(
+            actions.isWindowVisible() ? "Hide Window" : "Show Window", "macwindow", .toggleWindow
+        ) { $0.actions.toggleWindow() }
+        let tabStop = shortcutTabStop(for: entries + [window])
         for entry in entries {
             menu.addItem(item(entry, tabStop: tabStop))
         }
         if dictation.isEnabled {
             menu.addItem(.separator())
-            addDictationItems(to: menu, callRunning: !state.canStart)
+            addDictationItems(to: menu, callRunning: !state.canStart, tabStop: tabStop)
         }
         menu.addItem(.separator())
         menu.addItem(callTypeItem(enabled: state.canStart))
-        let windowEntry = Entry(
-            actions.isWindowVisible() ? "Hide Window" : "Show Window", "macwindow", .toggleWindow
-        ) { $0.actions.toggleWindow() }
-        menu.addItem(item(windowEntry, tabStop: shortcutTabStop(for: [windowEntry])))
+        menu.addItem(item(window, tabStop: tabStop))
         menu.addItem(windowSettingsItem())
         if let summary = model.lastSummaryFile {
             let call = URL(fileURLWithPath: summary).deletingLastPathComponent().path
@@ -153,7 +159,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(item(Entry("Quit Listener", "power") { $0.actions.quit() }))
     }
 
-    private func addDictationItems(to menu: NSMenu, callRunning: Bool) {
+    private func addDictationItems(to menu: NSMenu, callRunning: Bool, tabStop: CGFloat) {
         guard DictationSetup.hasAccessibility else {
             let allow = Entry("Allow Dictation in Accessibility…", "mic.badge.plus") { _ in
                 DictationSetup.openAccessibilitySettings()
@@ -166,7 +172,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             listening ? "Stop Dictating" : "Dictate", listening ? "stop.circle" : "mic", shortcut: "fn fn",
             enabled: listening || (!dictation.isActive && !callRunning)
         ) { $0.dictation.toggle() }
-        menu.addItem(item(dictate, tabStop: shortcutTabStop(for: [dictate])))
+        menu.addItem(item(dictate, tabStop: tabStop))
         if dictation.hasLastDictation {
             menu.addItem(item(Entry("Copy Last Dictation", "doc.on.doc") { $0.dictation.copyLastText() }))
         }
@@ -302,24 +308,5 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return NSAttributedString(
             string: "\(title)\t\(shortcut)",
             attributes: [.font: NSFont.menuFont(ofSize: 0), .paragraphStyle: paragraph])
-    }
-}
-
-/// A menu item that runs a closure, so the menu needs no selector per action.
-private final class ClosureMenuItem: NSMenuItem {
-    private let perform: () -> Void
-
-    init(title: String, perform: @escaping () -> Void) {
-        self.perform = perform
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
-    }
-
-    required init(coder: NSCoder) {
-        fatalError("ClosureMenuItem is created in code only")
-    }
-
-    @objc private func run() {
-        perform()
     }
 }

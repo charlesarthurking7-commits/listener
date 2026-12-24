@@ -69,4 +69,13 @@ struct CaptureEventTests {
         let event = CaptureEvent.restartFailed(.them, reason: .streamStopped, error: "x", retryIn: .seconds(4))
         #expect(event.description.contains("Retrying in 4 s,"))
     }
+
+    @Test func aWakeIsNotLostBehindTheDeviceChangesItBrings() {
+        typealias Reason = CaptureRestartReason
+        #expect(Reason.outputDeviceChanged.merged(with: .wokeFromSleep) == .wokeFromSleep)
+        #expect(Reason.wokeFromSleep.merged(with: .inputDeviceChanged) == .wokeFromSleep)
+        #expect(Reason.audioConfigurationChanged.merged(with: .inputDeviceChanged) == .inputDeviceChanged)
+        #expect(Reason.inputDeviceChanged.merged(with: .audioConfigurationChanged) == .inputDeviceChanged)
+        #expect(Reason.outputDeviceChanged.merged(with: .sampleRateChanged) == .outputDeviceChanged)
+    }
 }

@@ -247,6 +247,22 @@ final class SessionStoreTests {
         #expect(try SessionStore.deleteExpired(in: root.appendingPathComponent("missing"), retentionDays: 1).isEmpty)
     }
 
+    /// A slip in settings.json must not cost the calls it says to keep.
+    @Test func settingsThatCantBeReadDeleteNothing() throws {
+        let call = root.appendingPathComponent(SessionStore.directoryName(for: date(2025, 1, 1), calendar: .current))
+        try FileManager.default.createDirectory(at: call, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: call.appendingPathComponent("transcript.jsonl"))
+        let file = root.appendingPathComponent("settings.json")
+        try Data(#"{"storage": {"retentionDays": 0,}"#.utf8).write(to: file)
+
+        let error = try #require(throws: SettingsError.self) {
+            try SettingsLoader().load(explicitPath: file.path)
+        }
+        let settings = LoadedSettings.standIn(because: error).settings
+        #expect(try SessionStore.deleteExpired(in: root, retentionDays: settings.storage.retentionDays).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: call.path))
+    }
+
     /// `storage.directory` can point anywhere, so a folder that is merely named like a
     /// session must survive: only folders Listener wrote a session into are deleted.
     @Test func retentionLeavesFoldersThatHoldNoSession() throws {

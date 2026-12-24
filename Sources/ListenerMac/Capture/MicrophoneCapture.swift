@@ -224,6 +224,8 @@ final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
     /// engine straight away crashed a call on 1 December 2026: the block ran as the unit
     /// was being torn down.
     private static func release(later engine: AVAudioEngine) {
+        // Not Sendable, but the block only holds on to it.
+        nonisolated(unsafe) let engine = engine
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + engineReleaseDelay) {
             withExtendedLifetime(engine) {}
         }
@@ -247,11 +249,7 @@ final class MicrophoneCapture: AudioCaptureSource, @unchecked Sendable {
             return nil
         }
         if let pending = pendingRestart {
-            // A configuration change is skipped while the engine runs, so a device change
-            // that comes in behind one must take its place or it is lost.
-            if pending == .audioConfigurationChanged {
-                pendingRestart = reason
-            }
+            pendingRestart = pending.merged(with: reason)
             return nil
         }
         pendingRestart = reason

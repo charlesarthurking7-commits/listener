@@ -1,3 +1,5 @@
+import Foundation
+
 /// The words dictation has learned from corrections, kept in dictionary.txt as one term
 /// per line with what it was heard as:
 ///
@@ -49,6 +51,16 @@ public struct LearnedDictionary: Sendable, Equatable {
         }
     }
 
+    /// The words in `file`, none when there is no file yet.
+    public static func load(from file: URL) -> LearnedDictionary {
+        LearnedDictionary(text: (try? CallTypeLibrary.readPlainText(file)) ?? "")
+    }
+
+    public func save(to file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
     public var text: String {
         Self.header
             + entries.map { entry in
@@ -73,6 +85,16 @@ public struct LearnedDictionary: Sendable, Equatable {
         }
         add(Entry(term: correction.term, heardAs: [correction.heard]))
         return true
+    }
+
+    /// Takes a correction back. A word it only taught another mishearing of stays, as it
+    /// was learned before or added by hand.
+    public mutating func unlearn(_ correction: CorrectionFinder.Correction, wasKnown: Bool) {
+        guard wasKnown, let index = entries.firstIndex(where: { $0.term == correction.term }) else {
+            forget(correction.term)
+            return
+        }
+        entries[index].heardAs.removeAll { $0 == correction.heard }
     }
 
     /// Adds a word typed in by hand, not yet heard as anything. Returns whether it was new.

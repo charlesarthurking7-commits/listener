@@ -9,7 +9,6 @@ public enum ListenerApplication {
     /// or the main queue (and with it the main actor) would never be drained.
     public static func run(environment: AppEnvironment) -> Never {
         let app = NSApplication.shared
-        Fonts.register()
         if let appearance = environment.appearance {
             app.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }
@@ -48,12 +47,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let settings = environment.launchSettings.settings
         let room = PanelRoom()
-        let rootView = ListenerWindowView(
-            model: model, room: room,
-            hide: { [weak self] in self?.hideWindow() },
-            showMain: { [weak self] in self?.showMainWindow(nil, call: $0) },
-            fitHeight: { [weak self] in self?.panel?.fitContent(height: $0) })
-        panel = FloatingPanel(rootView: rootView, window: settings.window, room: room)
+        panel = FloatingPanel(window: settings.window, room: room) { fitHeight in
+            ListenerWindowView(
+                model: model, room: room,
+                hide: { [weak self] in self?.hideWindow() },
+                showMain: { [weak self] in self?.showMainWindow(nil, call: $0) },
+                fitHeight: fitHeight)
+        }
         model.showMain = { [weak self] call in self?.showMainWindow(.calls, call: call, setup: call == nil) }
 
         let dictation = DictationController(environment: environment) { [model] in model.isCallRunning }
@@ -139,6 +139,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// at the next launch. An import is stopped, and the quit waits for its audio to be
     /// deleted.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        mainWindow?.model.saveEdits()
         guard model.hasWorkToFinish || imports.hasWork else {
             return .terminateNow
         }
@@ -231,13 +232,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Applies what can change without a restart as soon as Settings saves it: the
-    /// hotkeys, the floating window, and the Dock and menu bar icons. The rest applies
-    /// from the next call.
+    /// Applies what can change without a restart as soon as Settings saves it, also during
+    /// a call: the hotkeys, the floating window, and the Dock and menu bar icons. The rest
+    /// applies from the next call.
     private func apply(_ settings: Settings) {
         let hotkeysChanged = settings.hotkeys != model.settings.hotkeys
         let dockIconChanged = settings.window.showDockIcon != model.settings.window.showDockIcon
-        model.settingsChanged(settings)
+        model.settingsChanged()
         panel?.apply(window: settings.window)
         statusItem?.setVisible(settings.window.showMenuBarIcon)
         if dockIconChanged {
@@ -280,6 +281,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Start has just checked the setup, so this skips the check showWindow makes.
                 if phase == .starting {
                     panel?.show()
+                    // Dictation is off in a call. What was said so far is still typed.
+                    dictation?.stop()
                 }
             }
         } onChange: { [weak self] in

@@ -349,6 +349,7 @@ extension SessionStore {
         var cost: CostSummary
         var answers: [Counted]?
         var summaryDue: Bool?
+        var summaryFailed: Bool?
         var callType: String?
         var recording: SessionRecord.Recording?
     }

@@ -12,7 +12,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private static let defaultSize = NSSize(width: 1200, height: 760)
 
     let model: MainWindowModel
-    private let window: NSWindow
+    let window: NSWindow
     private var focusReturn: Task<Void, Never>?
 
     init(model: MainWindowModel) {
@@ -33,10 +33,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.toolbarStyle = .unified
         window.tabbingMode = .disallowed
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 980, height: 620)
-        window.backgroundColor = NSColor(Theme.canvas)
-        let host = NSHostingView(rootView: MainWindowView(model: model))
+        window.backgroundColor = NSColor(Theme.frame)
+        // SwiftUI sets the window's smallest size, from this frame alone: a frame with a
+        // largest size as well leaves out what the page on screen would like.
+        let host = NSHostingView(
+            rootView: MainWindowView(model: model)
+                .frame(minWidth: 980, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity))
         host.safeAreaRegions = []
+        host.sizingOptions = [.minSize]
         window.contentView = host
         window.delegate = self
         if !window.setFrameUsingName(Self.frameName) {
@@ -44,8 +48,6 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
         window.setFrameAutosaveName(Self.frameName)
     }
-
-    var isVisible: Bool { window.isVisible }
 
     func show(_ section: MainWindowModel.Section? = nil) {
         if let section {
@@ -85,6 +87,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 }
             }
         }
+    }
+
+    /// A shortcut is recorded only while the keys come here. The hotkeys are off meanwhile.
+    func windowDidResignKey(_ notification: Notification) {
+        model.settings.stopRecording()
     }
 
     func windowWillClose(_ notification: Notification) {

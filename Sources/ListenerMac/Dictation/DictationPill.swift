@@ -8,7 +8,7 @@ import SwiftUI
 /// just learned, shrunk to the capsule so nothing around it stops being clickable.
 @MainActor
 final class DictationPill: NSPanel {
-    private static let size = NSSize(width: 440, height: 64)
+    static let size = NSSize(width: 440, height: 66)
     private static let fade: TimeInterval = 0.15
 
     private let controller: DictationController
@@ -31,7 +31,7 @@ final class DictationPill: NSPanel {
         hasShadow = false
         // The capsule is dark over any app, so its colours are always dark mode's.
         appearance = NSAppearance(named: .darkAqua)
-        let host = FirstClickHostingView(rootView: DictationPillView(controller: controller))
+        let host = FirstClickHostingView(rootView: LivePill(controller: controller))
         host.safeAreaRegions = []
         contentView = host
         follow()
@@ -88,33 +88,46 @@ final class DictationPill: NSPanel {
             return
         }
         let size = fitting ? (contentView?.fittingSize ?? Self.size) : Self.size
-        let bottom = visible.minY + 6
+        let bottom = visible.minY + 16 - PillLayout.bottomGap
         setFrame(
             NSRect(x: visible.midX - size.width / 2, y: bottom, width: size.width, height: size.height), display: true)
     }
 }
 
-private struct DictationPillView: View {
+private struct LivePill: View {
     let controller: DictationController
-    /// What the capsule showed last, kept while it fades out so it does not collapse.
+
+    var body: some View {
+        DictationPillView(phase: controller.phase, level: controller.level) {
+            controller.undoLearned()
+        }
+    }
+}
+
+struct DictationPillView: View {
+    let phase: DictationController.Phase
+    let level: Double
+    let undo: () -> Void
+    /// What the capsule showed last, kept while it fades out so it does not collapse. A
+    /// timeline goes on redrawing in a hidden window, so `phase` decides whether one runs.
     @State private var shown = DictationController.Phase.idle
     /// When this dictation began, for the time beside the bars.
     @State private var listeningSince = Date()
 
     var body: some View {
         content
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(Capsule().fill(Theme.sidebar.opacity(0.96)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-            .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
-            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            .font(.rowStrong)
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .background(Theme.pill, in: Capsule())
+            .overlay { Capsule().strokeBorder(Theme.edge, lineWidth: 1) }
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
             .environment(\.colorScheme, .dark)
             .padding([.horizontal, .top], PillLayout.shadowRoom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, PillLayout.bottomGap)
             .animation(.snappy(duration: 0.2), value: shown)
-            .onChange(of: controller.phase, initial: true) { old, phase in
+            .onChange(of: phase, initial: true) { old, phase in
                 if phase == .listening, old != .listening {
                     listeningSince = Date()
                 }
@@ -127,23 +140,22 @@ private struct DictationPillView: View {
     @ViewBuilder private var content: some View {
         switch shown {
         case .idle, .listening:
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Circle()
                     .fill(Theme.recording)
-                    .frame(width: 6, height: 6)
-                    .background(Circle().fill(Theme.recording.opacity(0.25)).frame(width: 12, height: 12))
-                LevelBars(level: controller.level)
-                TimelineView(.periodic(from: listeningSince, by: 1)) { context in
+                    .frame(width: 8, height: 8)
+                LevelBars(level: level)
+                TimelineView(.animation(minimumInterval: 1 / 4, paused: phase != .listening)) { context in
                     Text(DisplayFormat.clock(context.date.timeIntervalSince(listeningSince)))
-                        .font(.geistMono(11.5))
-                        .foregroundStyle(Theme.tertiaryText)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.secondaryText)
                 }
             }
             .accessibilityElement()
             .accessibilityLabel("Dictating")
         case .working:
-            HStack(spacing: 10) {
-                RippleBars(isRippling: controller.phase == .working)
+            HStack(spacing: 12) {
+                RippleBars(isRippling: phase == .working)
                 note("Tidying", quiet: true)
             }
             .accessibilityElement()
@@ -154,27 +166,24 @@ private struct DictationPillView: View {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Theme.ready)
+                    .foregroundStyle(Theme.accentText)
                 note(
                     "Added \u{201C}\(term.count > 24 ? term.prefix(23) + "\u{2026}" : term)\u{201D} to your dictionary")
-                Button("Undo") {
-                    controller.undoLearned()
-                }
-                .buttonStyle(.plain)
-                .font(.geist(12, .medium))
-                .foregroundStyle(Theme.accentText)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(Color.white.opacity(0.08), in: Capsule())
-                .padding(.trailing, -9)
-                .accessibilityHint("Forgets the word again")
+                Button("Undo", action: undo)
+                    .buttonStyle(.plain)
+                    .font(.detailStrong)
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 11)
+                    .frame(height: 24)
+                    .background(Theme.selection, in: Capsule())
+                    .padding(.trailing, -10)
+                    .accessibilityHint("Forgets the word again")
             }
         }
     }
 
     private func note(_ text: String, quiet: Bool = false) -> some View {
         Text(text)
-            .font(.geist(12.5, .medium))
             .foregroundStyle(quiet ? Theme.secondaryText : Theme.text)
             .lineLimit(1)
             .fixedSize()
@@ -182,16 +191,9 @@ private struct DictationPillView: View {
 }
 
 private enum PillLayout {
-    /// Clear space around the capsule for its shadow.
+    /// Clear space around the capsule for its shadow, which falls further below it.
     static let shadowRoom: CGFloat = 12
-    static let bottomGap: CGFloat = 10
-}
-
-/// Takes the click that lands on Undo even though the panel is never key.
-private final class FirstClickHostingView: NSHostingView<DictationPillView> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
+    static let bottomGap: CGFloat = 18
 }
 
 /// Bars whose height follows the microphone level, tallest in the middle.
@@ -213,8 +215,6 @@ private struct LevelBars: View {
 
 /// The same bars rippling while the speech is settled and tidied.
 private struct RippleBars: View {
-    /// The capsule keeps this look after it has faded out, and a timeline goes on
-    /// redrawing in a hidden window, so it runs only while there is tidying to show.
     let isRippling: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -232,10 +232,10 @@ private struct RippleBars: View {
 }
 
 private enum PillBars {
-    static let weights = [0.35, 0.55, 0.8, 0.95, 1, 0.9, 0.7, 0.5, 0.35]
-    static let gap: CGFloat = 2.5
-    static let width: CGFloat = 3
-    static let minHeight: CGFloat = 3
+    static let weights = [0.3, 0.45, 0.65, 0.5, 0.85, 1, 0.75, 0.95, 0.6, 0.8, 0.5, 0.65, 0.4, 0.3]
+    static let gap: CGFloat = 2
+    static let width: CGFloat = 2
+    static let minHeight: CGFloat = 2
     static let maxHeight: CGFloat = 20
 
     static func height(for fraction: Double) -> CGFloat {
@@ -244,7 +244,7 @@ private enum PillBars {
 
     static func bar(height: CGFloat) -> some View {
         Capsule()
-            .fill(Color.white.opacity(0.94))
+            .fill(Theme.accentText)
             .frame(width: width, height: height)
             .frame(height: maxHeight)
     }

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import ListenerCore
@@ -7,7 +8,7 @@ struct CorrectionFinderTests {
     private static let common: Set<String> = [
         "hi", "thanks", "for", "the", "update", "can", "you", "send", "it", "to", "by", "wednesday", "friday",
         "thursday", "check", "fix", "logs", "fills", "from", "today", "we", "need", "and", "i", "will", "call",
-        "affect", "effect", "this", "bursts", "brush", "cheers", "bridge", "on", "team", "meet", "at", "pelican",
+        "affect", "effect", "this", "bursts", "brush", "cheers", "bridge", "on", "team", "meet", "at", "falcon",
         "a", "quick", "one", "she", "is", "bye", "see",
     ]
 
@@ -39,7 +40,7 @@ struct CorrectionFinderTests {
 
     @Test func aNameCapitalisedMidSentenceIsLearned() {
         #expect(
-            corrections("Send it to pelican by Friday.", "Send it to Pelican by Friday.") == [fix("pelican", "Pelican")]
+            corrections("Send it to falcon by Friday.", "Send it to Falcon by Friday.") == [fix("falcon", "Falcon")]
         )
     }
 
@@ -108,6 +109,24 @@ struct LearnedDictionaryTests {
         #expect(dictionary.text.hasSuffix("MT5\n"))
     }
 
+    /// The next word saved would otherwise be the only one left.
+    @Test func aByteThatIsNotUTF8DoesNotLoseTheOtherWords() throws {
+        let folder = try temporaryDirectory("dictionary")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("dictionary.txt")
+        #expect(LearnedDictionary.load(from: file) == LearnedDictionary())
+
+        try Data("Kestrelmoor\nCaf\u{E9}\nShivani\n".unicodeScalars.map { UInt8($0.value) }).write(to: file)
+        var dictionary = LearnedDictionary.load(from: file)
+        dictionary.add("Fenwick")
+        try dictionary.save(to: file)
+
+        let saved = LearnedDictionary.load(from: file)
+        #expect(saved.contains("Kestrelmoor"))
+        #expect(saved.contains("Shivani"))
+        #expect(saved.contains("Fenwick"))
+    }
+
     @Test func learningAddsNewWordsAndNewMishearings() {
         var dictionary = LearnedDictionary()
         let new = dictionary.learn(.init(heard: "Shavani", term: "Shivani"))
@@ -117,6 +136,22 @@ struct LearnedDictionaryTests {
         #expect(dictionary.entries == [.init(term: "Shivani", heardAs: ["Shavani", "Shivanee"])])
         dictionary.forget("Shivani")
         #expect(dictionary.entries.isEmpty)
+    }
+
+    @Test func takingACorrectionBackKeepsAWordThatWasKnownBefore() {
+        let known = [
+            LearnedDictionary.Entry(term: "Shivani", heardAs: ["Shavani"]), LearnedDictionary.Entry(term: "MT5"),
+        ]
+        var dictionary = LearnedDictionary(entries: known)
+        for correction in [
+            CorrectionFinder.Correction(heard: "Shivanee", term: "Shivani"), .init(heard: "empty five", term: "MT5"),
+            .init(heard: "kestrel moore", term: "Kestrelmoor"),
+        ] {
+            let wasKnown = dictionary.contains(correction.term)
+            dictionary.learn(correction)
+            dictionary.unlearn(correction, wasKnown: wasKnown)
+        }
+        #expect(dictionary.entries == known)
     }
 
     @Test func wordsCanBeAddedByHand() {

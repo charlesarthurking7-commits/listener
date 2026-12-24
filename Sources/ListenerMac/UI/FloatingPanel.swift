@@ -28,7 +28,12 @@ final class FloatingPanel: NSPanel {
     /// The latest height asked for, applied once SwiftUI has finished laying out.
     private var pendingFit: CGFloat??
 
-    init(rootView: some View, window: WindowSettings, room: PanelRoom) {
+    /// `content` is given the way to ask for the height it needs, which it may do before
+    /// this returns.
+    init(
+        window: WindowSettings, room: PanelRoom,
+        content: (_ fitHeight: @escaping @MainActor (CGFloat?) -> Void) -> some View
+    ) {
         self.room = room
         super.init(
             contentRect: NSRect(origin: .zero, size: Self.defaultSize),
@@ -49,8 +54,11 @@ final class FloatingPanel: NSPanel {
         minSize = Self.minimumSize
         hasShadow = false
 
-        let host = FirstClickHostingView(rootView: AnyView(rootView))
-        host.sizingOptions = [.minSize]
+        let view = content { [weak self] in self?.fitContent(height: $0) }
+        let host = FirstClickHostingView(rootView: view)
+        // SwiftUI would hold the window to the height its content needs at the narrowest
+        // width, where words take more lines.
+        host.sizingOptions = []
         host.safeAreaRegions = []
         // Side by side rather than nested, so Solid and Clear can drop the glass and keep
         // the content, which draws their backgrounds and the edge itself.
@@ -74,6 +82,7 @@ final class FloatingPanel: NSPanel {
         if !setFrameUsingName(Self.frameName) {
             placeForFirstLaunch()
         }
+        bringBackOnScreen()
         setFrameAutosaveName(Self.frameName)
 
         for name in [NSWindow.didMoveNotification, NSWindow.didChangeScreenNotification] {
@@ -81,9 +90,28 @@ final class FloatingPanel: NSPanel {
                 self, selector: #selector(measureRoom), name: name, object: self)
         }
         NotificationCenter.default.addObserver(
-            self, selector: #selector(measureRoom), name: NSApplication.didChangeScreenParametersNotification,
+            self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification,
             object: nil)
         measureRoom()
+    }
+
+    /// AppKit does not always say that a window it was told to resize has moved, and a
+    /// window measured from where it was could grow past the bottom of the screen.
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        measureRoom()
+    }
+
+    @objc private func screensChanged() {
+        bringBackOnScreen()
+        measureRoom()
+    }
+
+    private func bringBackOnScreen() {
+        let placed = WindowPlacement.reachable(frame, on: NSScreen.screens.map(\.visibleFrame))
+        if placed != frame {
+            setFrame(placed, display: true)
+        }
     }
 
     @objc private func measureRoom() {
@@ -134,12 +162,16 @@ final class FloatingPanel: NSPanel {
                 if frame.height >= Self.minimumSize.height {
                     UserDefaults.standard.set(frame.height, forKey: Self.fullHeightKey)
                 }
-                minSize = NSSize(width: Self.minimumSize.width, height: 1)
             }
-            setFrame(topAnchored(height: min(height, room.height)), display: true)
+            let height = min(height, room.height)
+            // Dragging an edge changes the width alone: the height is the content's.
+            minSize = NSSize(width: Self.minimumSize.width, height: height)
+            maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: height)
+            setFrame(topAnchored(height: height), display: true)
         } else if isCompact || frame.height < Self.minimumSize.height {
             isCompact = false
             minSize = Self.minimumSize
+            maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
             let saved = UserDefaults.standard.double(forKey: Self.fullHeightKey)
             let height = saved >= Self.minimumSize.height ? saved : Self.defaultSize.height
             setFrame(constrainFrameRect(topAnchored(height: height), to: screen), display: true)
@@ -237,15 +269,14 @@ final class PanelRoom {
 }
 
 /// Buttons in a window that is not key would otherwise swallow the first click.
-private final class FirstClickHostingView: NSHostingView<AnyView> {
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
 }
 
 /// A background that moves the window when dragged. SwiftUI content does not reliably
-/// count as window background for `isMovableByWindowBackground`, and the title bar it
-/// would otherwise be dragged by is hidden under the header.
+/// count as window background for `isMovableByWindowBackground`.
 struct WindowDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         DragView()

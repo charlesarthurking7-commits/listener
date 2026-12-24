@@ -12,6 +12,7 @@ struct ListenerCommand: AsyncParsableCommand {
             With no subcommand, Listener runs as a menu bar app with a floating window.
             Settings: ~/Library/Application Support/Listener/settings.json (see settings.example.json).
             """,
+        version: AppVersion.text,
         subcommands: [
             LiveCommand.self,
             ReplayCommand.self,
@@ -22,8 +23,14 @@ struct ListenerCommand: AsyncParsableCommand {
             DictateCommand.self,
             DemoCommand.self,
             SecretsCommand.self,
-        ]
+        ] + developerCommands
     )
+
+    #if DEBUG
+        private static let developerCommands: [any ParsableCommand.Type] = [SnapshotCommand.self]
+    #else
+        private static let developerCommands: [any ParsableCommand.Type] = []
+    #endif
 
     @OptionGroup var options: GlobalOptions
 
@@ -47,9 +54,8 @@ struct ListenerCommand: AsyncParsableCommand {
             launchSettings = try loader.load(explicitPath: explicitPath).resolvingSpeechProvider(
                 onDeviceAvailable: AppleSpeech.isSupported)
         } catch {
-            let message = "Using default settings for now. \(ErrorText.describe(error))"
-            Console.error(message)
-            launchSettings = LoadedSettings(settings: Settings(), warnings: [message])
+            launchSettings = .standIn(because: error)
+            launchSettings.warnings.forEach(Console.error)
         }
 
         let settings = launchSettings.settings

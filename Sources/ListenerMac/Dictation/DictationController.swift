@@ -58,6 +58,8 @@ final class DictationController {
     @ObservationIgnored private let sounds = DictationSounds()
     /// Read again at each start, so words removed from the file by hand stay forgotten.
     @ObservationIgnored private var dictionary = LearnedDictionary()
+    /// What the capsule offers to undo, and whether its word was in the dictionary before.
+    @ObservationIgnored private var lastLearned: (correction: CorrectionFinder.Correction, wasKnown: Bool)?
     /// When this dictation began listening, for the words-per-minute stats.
     @ObservationIgnored private var listeningSince = ContinuousClock.now
 
@@ -108,10 +110,10 @@ final class DictationController {
         switch signal {
         case .tap(.double) where !isActive:
             start()
-        case .tap(.single) where phase == .listening:
-            monitor?.actedOnSingleTap()
+        case .tap(.single) where phase == .listening, .tap(.hold) where phase == .listening:
+            monitor?.actedOnTap()
             stop()
-        case .escape where isActive:
+        case .escape where isActive, .tap(.doubleWithdrawn) where phase == .listening:
             cancel()
         default:
             break
@@ -122,7 +124,6 @@ final class DictationController {
         guard !isActive else {
             return
         }
-        let pressedAt = ContinuousClock.now
         if isCallRunning() {
             show("Dictation is off during calls.")
             return
@@ -170,9 +171,7 @@ final class DictationController {
             do {
                 let info = try await recorder.start(
                     onLevel: onLevel, onPause: tidiesAhead ? onPause : nil, onSpeech: { await ahead.resumed() })
-                let readyMs = Int((ContinuousClock.now - pressedAt).inSeconds * 1000)
-                Log.dictation.info(
-                    "Dictating from \(info.device, privacy: .private), recognizer ready in \(readyMs) ms")
+                Log.dictation.info("Dictating from \(info.device, privacy: .private)")
             } catch {
                 guard generation == self.generation else {
                     return
@@ -183,6 +182,7 @@ final class DictationController {
                 show("Dictation could not start: \(ErrorText.describe(error))")
             }
         }
+        DictationTargets.prepare()
         if let model {
             Task { await model.warmUp() }
         }
@@ -198,23 +198,32 @@ final class DictationController {
         guard phase == .listening, let recorder, let ahead else {
             return
         }
-        let generation = generation
+        let (generation, settings) = (generation, settings)
+        let (startedAt, stoppedAt) = (listeningSince, ContinuousClock.now)
         phase = .working
         level = 0
         lengthLimit?.cancel()
+        // Off the main actor, so the words settle while the cursor's surroundings are read.
+        let settling = Task.detached(priority: .userInitiated) { [starting] in
+            await recorder.stopListening()
+            await starting?.value
+            let heard = await recorder.finish()
+            let settledAt = ContinuousClock.now
+            return (heard, settledAt, await recorder.firstSoundAt, await recorder.secondsAfterLastWord)
+        }
         play(.stop)
-        let stoppedAt = ContinuousClock.now
-        let spoken = stoppedAt - listeningSince
+        // The connection opened at the start may have closed during a long dictation.
+        if settings.dictation.tidy, let model {
+            Task { await model.warmUp() }
+        }
         // Read now, where the text will be pasted, not where the cursor was at the start.
         let destination = DictationTargets.current()
         let readMs = Int((ContinuousClock.now - stoppedAt).inSeconds * 1000)
         Log.dictation.debug("Read the cursor's surroundings in \(readMs) ms")
-        let (starting, settings) = (starting, settings)
+        TextInserter.saveClipboard()
         let onCorrections: ([CorrectionFinder.Correction]) -> Void = { [weak self] in self?.learn($0) }
         work = Task {
-            await starting?.value
-            let heard = await recorder.finish()
-            let settledAt = ContinuousClock.now
+            let (heard, settledAt, firstSoundAt, secondsAfterLastWord) = await settling.value
             guard generation == self.generation else {
                 return
             }
@@ -222,8 +231,9 @@ final class DictationController {
                 Log.dictation.error("Speech recognition stopped early: \(problem, privacy: .public)")
             }
             let (words, pressesEnter) = PressEnter.split(heard.text)
-            let tidied = await ahead.tidied(words, for: destination.target)
+            let tidied = await ahead.tidied(words, for: destination.target, heardAt: settledAt)
             let result = tidied.result
+            let typedAt = ContinuousClock.now
             guard generation == self.generation else {
                 return
             }
@@ -232,13 +242,15 @@ final class DictationController {
                 model = nil
                 Log.dictation.error("Typed the words as heard: \(problem, privacy: .public)")
             }
+            let timings = DictationTimings(
+                microphone: firstSoundAt.map { $0 - startedAt }, secondsAfterLastWord: secondsAfterLastWord,
+                settled: settledAt - stoppedAt, typed: typedAt - stoppedAt, outcome: tidied.outcome)
             log(
-                heard: words, typed: tidied, asPrompt: settings.dictation.isPrompt(for: destination.target),
-                pressesEnter: pressesEnter, settling: settledAt - stoppedAt,
-                total: ContinuousClock.now - stoppedAt)
+                words: words, asPrompt: settings.dictation.isPrompt(for: destination.target),
+                pressesEnter: pressesEnter, timings: timings, cost: cost(of: result))
             guard !result.text.isEmpty else {
                 if pressesEnter {
-                    TextInserter.pressReturn()
+                    TextInserter.pressReturn(in: destination.app)
                     finish(generation)
                 } else {
                     show(heard.problem == nil ? "No words were heard." : "Speech recognition failed.")
@@ -248,8 +260,8 @@ final class DictationController {
             let paste = TextInserter.Paste(
                 result.text, formattingLists: settings.dictation.formattedLists, font: destination.font)
             lastPaste = paste
-            let outcome = TextInserter.insert(paste, pressingReturn: pressesEnter)
-            recordStats(paste.text, spoken: spoken, in: destination.target, cost: cost(of: result))
+            let outcome = TextInserter.insert(paste, sendingIn: pressesEnter ? destination.app : nil)
+            recordStats(paste.text, spoken: stoppedAt - startedAt, in: destination.target, cost: cost(of: result))
             switch outcome {
             case .pasted:
                 finish(generation)
@@ -287,6 +299,7 @@ final class DictationController {
         if let recorder {
             let (starting, ahead) = (starting, ahead)
             Task {
+                await recorder.stopListening()
                 await starting?.value
                 await recorder.cancel()
                 await ahead?.cancel()
@@ -299,13 +312,13 @@ final class DictationController {
 
     var hasLastDictation: Bool { lastPaste != nil }
 
-    /// Forgets the word the capsule just said was learned.
+    /// Takes back what the capsule just said was learned.
     func undoLearned() {
-        guard case .learned(let term) = phase else {
+        guard case .learned = phase, let lastLearned else {
             return
         }
         dictionary = loadDictionary()
-        dictionary.forget(term)
+        dictionary.unlearn(lastLearned.correction, wasKnown: lastLearned.wasKnown)
         saveDictionary()
         noteTimer?.cancel()
         phase = .idle
@@ -321,7 +334,8 @@ final class DictationController {
     }
 
     private func learn(_ corrections: [CorrectionFinder.Correction]) {
-        dictionary = loadDictionary()
+        let known = loadDictionary()
+        dictionary = known
         let new = corrections.filter { dictionary.learn($0) }
         guard let last = new.last else {
             return
@@ -333,6 +347,7 @@ final class DictationController {
         }
         noteTimer?.cancel()
         phase = .learned(last.term)
+        lastLearned = (last, known.contains(last.term))
         noteTimer = Task {
             try? await Task.sleep(for: Self.learnedDuration)
             if !Task.isCancelled, phase == .learned(last.term) {
@@ -360,16 +375,12 @@ final class DictationController {
     }
 
     private func loadDictionary() -> LearnedDictionary {
-        let text = (try? String(contentsOf: environment.paths.dictionaryFile, encoding: .utf8)) ?? ""
-        return LearnedDictionary(text: text)
+        LearnedDictionary.load(from: environment.paths.dictionaryFile)
     }
 
     private func saveDictionary() {
-        let file = environment.paths.dictionaryFile
         do {
-            try FileManager.default.createDirectory(
-                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try dictionary.text.write(to: file, atomically: true, encoding: .utf8)
+            try dictionary.save(to: environment.paths.dictionaryFile)
         } catch {
             Log.dictation.error("Could not save the dictionary: \(ErrorText.describe(error), privacy: .public)")
         }
@@ -443,17 +454,14 @@ final class DictationController {
 
     /// Counts and timings only, kept in the log so that speed can be compared over weeks.
     private func log(
-        heard: String, typed: TidyAhead.Tidied, asPrompt: Bool, pressesEnter: Bool, settling: Duration,
-        total: Duration
+        words: String, asPrompt: Bool, pressesEnter: Bool, timings: DictationTimings, cost: Double
     ) {
-        let words = DictationTidier.wordCount(heard)
-        let settlingMs = Int(settling.inSeconds * 1000)
-        let totalMs = Int(total.inSeconds * 1000)
-        let dollars = String(format: "%.5f", cost(of: typed.result))
+        let count = DictationTidier.wordCount(words)
+        let dollars = String(format: "%.5f", cost)
         let form = asPrompt ? " as a prompt" : ""
         let thenReturn = pressesEnter ? " and pressed Return" : ""
         Log.dictation.notice(
-            "Dictated \(words) words\(form, privacy: .public)\(thenReturn, privacy: .public): settled \(settlingMs) ms, typed \(totalMs) ms after stop, \(typed.outcome.description, privacy: .public), $\(dollars, privacy: .public)"
+            "Dictated \(count) words\(form, privacy: .public)\(thenReturn, privacy: .public): \(timings.description, privacy: .public), $\(dollars, privacy: .public)"
         )
     }
 }

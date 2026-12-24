@@ -11,6 +11,15 @@ public struct LoadedSettings: Sendable {
         self.warnings = warnings
     }
 
+    /// Defaults to go on with when the settings file can't be used, except that they keep
+    /// every call: the file may ask for that, and a deleted call is gone for good.
+    public static func standIn(because error: any Error) -> LoadedSettings {
+        var settings = Settings()
+        settings.storage.retentionDays = 0
+        return LoadedSettings(
+            settings: settings, warnings: ["Using default settings for now. \(ErrorText.describe(error))"])
+    }
+
     /// The same settings with "auto" replaced by the provider it stands for on this Mac,
     /// so everything downstream (setup checks, pricing, session) sees a real provider:
     /// on-device recognition where the Mac supports it, because it is free and has no
@@ -107,7 +116,7 @@ public struct SettingsLoader: Sendable {
 
     static func decode(_ document: JSONValue, source: String) throws -> (Settings, [String]) {
         let merged = try JSONValue(encoding: Settings()).merging(document)
-        let settings: Settings
+        var settings: Settings
         do {
             settings = try JSONDecoder().decode(Settings.self, from: merged.data())
         } catch let error as DecodingError {
@@ -115,8 +124,17 @@ public struct SettingsLoader: Sendable {
         }
 
         let effective = try JSONValue(encoding: settings)
-        let warnings = unknownKeys(in: document, known: effective, path: []).map { key in
+        let unknown = unknownKeys(in: document, known: effective, path: [])
+        var warnings = unknown.map { key in
             "Unknown setting \"\(key)\" was ignored. settings.example.json lists every option."
+        }
+        // The misspelt key may say to keep calls for longer, and a deleted call is gone for good.
+        let mayMeanRetention = unknown.contains { key in
+            key.hasPrefix("storage.") || document.value(at: [key, "retentionDays"]) != nil
+        }
+        if mayMeanRetention, document.value(at: ["storage", "retentionDays"]) == nil {
+            settings.storage.retentionDays = 0
+            warnings.append("Old calls and recordings are kept until that is fixed.")
         }
         return (settings, warnings)
     }

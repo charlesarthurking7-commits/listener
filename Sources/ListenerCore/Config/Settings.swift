@@ -163,7 +163,7 @@ public struct HotkeySettings: Sendable, Codable, Equatable {
 
 public struct WindowSettings: Sendable, Codable, Equatable {
     public var alwaysOnTop = true
-    public var opacity = 0.97
+    public var opacity = 1.0
     /// "always", "whileOpen" (only while the main window is open) or "never".
     public var showDockIcon = DockIcon.whileOpen
     /// Off takes the icon out of the menu bar, and its menu with it. Opening Listener

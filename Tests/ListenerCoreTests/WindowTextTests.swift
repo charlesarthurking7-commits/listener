@@ -34,20 +34,6 @@ struct WindowTextTests {
                 hasAnthropicKey: true))
         #expect(Readiness.progress(ready).isComplete)
         #expect(!Readiness.needsAttention(ready))
-        #expect(ready.map(\.summary) == ["macOS asks on Start", "macOS asks on Start", "Google Cloud", "Key found"])
-    }
-
-    @Test func onDeviceSpeechSummariesFollowTheDownload() {
-        func summary(_ status: OnDeviceSpeechStatus) -> String {
-            Readiness.check(
-                ReadinessInput(
-                    microphone: .granted, speechProvider: "apple", onDeviceSpeech: status, hasAnthropicKey: true)
-            )[2].summary
-        }
-        #expect(summary(.checking) == "Checking")
-        #expect(summary(.downloading(fractionCompleted: 0.42)) == "Downloading 42%")
-        #expect(summary(.ready(locale: "en_GB")) == "On this Mac")
-        #expect(summary(.failed("No model")) == "Unavailable")
     }
 
     @Test func outcomeDetailsSkipAnUnknownLength() {

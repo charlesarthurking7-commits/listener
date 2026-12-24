@@ -59,7 +59,7 @@ struct ScriptedLanguageModelTests {
         consumer.cancel()
         let received = try await consumer.value
         #expect(received < 200)
-        await eventually(timeout: .seconds(1)) { model.cancelledCount > 0 }
+        await eventually { model.cancelledCount > 0 }
         #expect(model.cancelledCount == 1)
     }
 

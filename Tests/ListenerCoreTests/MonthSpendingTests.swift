@@ -93,6 +93,6 @@ struct MonthSpendingTests {
         SavedCall(
             directory: URL(fileURLWithPath: "/sessions/\(month)-\(day)"), startedAt: date(month, day, hour: 0),
             duration: 60, turnCount: 1, cost: claude.map { CostSummary(speechCost: speech, modelCost: $0) },
-            callType: nil, title: nil, hasSummary: false, summaryDue: false, myOpenActionItems: 0, answerCount: 0)
+            callType: nil, title: nil, hasSummary: false, writingSummary: false, myOpenActionItems: 0, answerCount: 0)
     }
 }

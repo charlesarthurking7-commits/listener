@@ -1,5 +1,7 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.2.3
 import PackageDescription
+
+// On Linux swift-crypto uses @nonexhaustive, which came with Swift 6.2.3 and Xcode 26.2.
 
 // ListenerCore, GoogleSpeech and ClaudeAPI use no Apple-only frameworks, so they
 // build and test on Linux too. Everything that touches AppKit, AVFoundation or
@@ -64,6 +66,13 @@ var targets: [Target] = [
         ),
     ]
 #endif
+
+// CI allows no warnings. Elsewhere they stay warnings, so that a newer Xcode still builds the app.
+if Context.environment["CI"] != nil {
+    for target in targets {
+        target.swiftSettings = [.treatAllWarnings(as: .error)]
+    }
+}
 
 let package = Package(
     name: "Listener",

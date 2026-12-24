@@ -10,15 +10,16 @@ struct CallTypesView: View {
     var body: some View {
         HStack(spacing: 0) {
             CallTypeList(model: model)
-                .frame(width: 280)
-                .background(Theme.pane)
-            VerticalHairline()
-            if let name = model.selected {
-                CallTypeEditor(model: model, name: name)
-                    .id(name)
-            } else {
-                Color.clear
+                .frame(width: 240)
+            Group {
+                if let name = model.selected {
+                    CallTypeEditor(model: model, name: name)
+                        .id(name)
+                } else {
+                    Color.clear
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -27,36 +28,27 @@ private struct CallTypeList: View {
     let model: CallTypesModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Call types", inset: Theme.paneInset) {
-                Button(action: model.create) {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(IconButtonStyle())
-                .help("New call type")
-                .accessibilityLabel("New call type")
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.names, id: \.self) { name in
-                        CallTypeRow(
-                            name: name, files: model.fileCounts[name] ?? 0, isNext: name == model.call.callType,
-                            isOn: name == model.selected
-                        ) {
-                            model.select(name)
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(model.names, id: \.self) { name in
+                    CallTypeRow(
+                        name: name, files: model.fileCounts[name] ?? 0, isNext: name == model.call.callType,
+                        isOn: name == model.selected
+                    ) {
+                        model.select(name)
                     }
-                    Text("How answers go, and what Claude reads first, for each kind of call.")
-                        .font(.geist(12))
-                        .lineSpacing(3)
-                        .foregroundStyle(Theme.tertiaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 14)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 10)
+                Text("Each kind of call has its own way of answering, and its own background for Claude to read.")
+                    .font(.detail)
+                    .lineSpacing(3)
+                    .foregroundStyle(Theme.tertiaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Theme.rowInset)
+                    .padding(.top, 16)
             }
+            .padding(.leading, Theme.listInset)
+            .padding(.vertical, 12)
+            .thinScrollBar()
         }
     }
 }
@@ -67,30 +59,29 @@ private struct CallTypeRow: View {
     let isNext: Bool
     let isOn: Bool
     let select: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: select) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.geist(13.5))
+                    .font(.row)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
-                (Text(files == 0 ? "No files" : files == 1 ? "1 file" : "\(files) files")
-                    + Text(isNext ? " · " : "") + Text(isNext ? "next call" : "").foregroundColor(Theme.accentText))
-                    .font(.geist(12))
+                Text(isNext ? "\(count) · next call" : count)
+                    .font(.detail)
                     .foregroundStyle(Theme.tertiaryText)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .padding(.horizontal, Theme.rowInset)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .rowBackground(isOn: isOn, hovering: hovering)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(RowButtonStyle(isOn: isOn))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private var count: String {
+        files == 0 ? "No files" : files == 1 ? "1 file" : "\(files) files"
     }
 }
 
@@ -101,169 +92,77 @@ private struct CallTypeEditor: View {
     @State private var isTargeted = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            SectionBar {
-                Spacer()
-                if name == model.call.callType {
-                    Label("Used for the next call", systemImage: "checkmark")
-                        .labelStyle(CompactLabelStyle(spacing: 5))
-                        .font(.geist(12.5, .medium))
-                        .foregroundStyle(Theme.tertiaryText)
-                } else {
-                    Button("Use for the next call", action: model.useForNextCall)
-                        .buttonStyle(SoftButtonStyle())
-                        .disabled(model.call.isCallRunning)
-                        .help("The call type the next call starts with. A running call keeps its own.")
-                }
-                Menu {
-                    Button("Rename…") { askForName() }
-                    Button("Duplicate", action: model.duplicate)
-                    Button("Show in Finder", action: model.revealInFinder)
-                    Divider()
-                    if model.hasStories {
-                        Button("Move Stories to Bin", action: model.removeStories)
-                    } else {
-                        Button("Add Stories") {
-                            model.addStories()
-                            editing = model.hasStories ? .stories : nil
-                        }
-                    }
-                    Divider()
-                    Button("Move to Bin…", action: model.delete)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(IconButtonStyle())
-                .fixedSize()
-                .accessibilityLabel("More")
+        Page {
+            if let message = model.message {
+                Message(text: message) { model.message = nil }
+                    .padding(.bottom, 20)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let message = model.message {
-                        MessageBanner(text: message) { model.message = nil }
-                            .padding(.bottom, 18)
-                    }
-                    Text("Call type")
-                        .font(.geist(12.5))
-                        .foregroundStyle(Theme.tertiaryText)
-                    Text(name)
-                        .heading(24)
-                        .padding(.top, 6)
-                        .accessibilityAddTraits(.isHeader)
-                    instructions
-                        .padding(.top, 24)
-                    background
-                        .padding(.top, 28)
+            heading
+            VStack(alignment: .leading, spacing: 32) {
+                Entry(title: "Answers", detail: "How they should go. Wins over the rules in Settings.") {
+                    TextArea(
+                        text: Binding(
+                            get: { model.texts[.instructions] ?? "" },
+                            set: { model.setText($0, for: .instructions) }),
+                        label: "How answers should go on a \(name)",
+                        prompt:
+                            "For example: a call with a broker's dealing desk. Keep answers short, and suggest confirming anything about client funds in writing.",
+                        minHeight: 150)
                 }
-                .frame(maxWidth: 700, alignment: .leading)
-                .padding(.horizontal, Theme.pageInset)
-                .padding(.top, 24)
-                .padding(.bottom, 40)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .overlay {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                        .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                        .padding(10)
-                        .allowsHitTesting(false)
+                Entry(title: "Background", detail: "Claude reads it with every answer.") {
+                    BackgroundList(model: model, edit: { editing = $0 })
                 }
             }
-            .dropDestination(for: URL.self) { urls, _ in
-                model.addFiles(urls)
-                return true
-            } isTargeted: {
-                isTargeted = $0
-            }
+            .padding(.top, 28)
+        }
+        .overlay { DropFrame(isShown: isTargeted) }
+        .dropDestination(for: URL.self) { urls, _ in
+            model.addFiles(urls)
+            return true
+        } isTargeted: {
+            isTargeted = $0
         }
         .sheet(item: $editing) { note in
             NoteEditor(model: model, note: note, callType: name)
         }
     }
 
-    private var instructions: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeading("How answers should go")
-            TextArea(
-                text: Binding(
-                    get: { model.texts[.instructions] ?? "" }, set: { model.setText($0, for: .instructions) }),
-                label: "How answers should go on a \(name)",
-                prompt:
-                    "For example: a call with a broker's dealing desk. Keep answers short, and suggest confirming anything about client funds in writing.",
-                minHeight: 140, font: .geist(14.5)
-            )
-            Text("Added to the general rules in Settings, and wins where they differ.")
-                .font(.geist(12))
-                .foregroundStyle(Theme.tertiaryText)
-                .padding(.top, 8)
-        }
-    }
-
-    private var background: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeading(title: "Background Claude reads") {
-                HStack(spacing: 10) {
-                    Text(
-                        "\(DisplayFormat.tokens(model.tokens)) of \(DisplayFormat.tokens(CallTypeLibrary.documentBudgetTokens)) tokens"
-                    )
-                    .font(.geistMono(11))
-                    BudgetBar(fraction: Double(model.tokens) / Double(CallTypeLibrary.documentBudgetTokens))
-                        .frame(width: 56)
-                }
-                .help(CallTypeLibrary.budgetNote)
+    private var heading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name)
+                .font(.display)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if name == model.call.callType {
+                Text("Used for the next call")
+                    .foregroundStyle(Theme.tertiaryText)
+            } else {
+                Button("Use for the next call", action: model.useForNextCall)
+                    .buttonStyle(QuietButtonStyle(small: true))
+                    .disabled(model.call.isCallRunning)
+                    .help("The call type the next call starts with. A running call keeps its own.")
             }
-            VStack(spacing: 0) {
-                NoteRow(
-                    title: "Brief", detail: noteDetail(.brief, empty: "Your own notes for this kind of call"),
-                    symbol: "square.and.pencil", isEmpty: (model.texts[.brief] ?? "").isEmpty
-                ) {
-                    editing = .brief
-                }
+            MoreMenu {
+                Button("Rename…") { askForName() }
+                Button("Duplicate", action: model.duplicate)
+                Button("Show in Finder", action: model.revealInFinder)
+                Divider()
                 if model.hasStories {
-                    Hairline()
-                        .padding(.leading, 42)
-                    NoteRow(
-                        title: "Stories",
-                        detail: noteDetail(
-                            .stories, empty: "Your stories for \u{201C}tell me about a time\u{201D} questions"),
-                        symbol: "book.closed", isEmpty: (model.texts[.stories] ?? "").isEmpty
-                    ) {
-                        editing = .stories
+                    Button("Move Stories to Bin", action: model.removeStories)
+                } else {
+                    Button("Add Stories") {
+                        model.addStories()
+                        editing = model.hasStories ? .stories : nil
                     }
                 }
-                ForEach(documents) { file in
-                    Hairline()
-                        .padding(.leading, 42)
-                    FileRow(file: file, model: model)
-                }
-                Hairline()
-                    .padding(.leading, 42)
-                DropZone(model: model)
+                Divider()
+                Button("Move to Bin…", action: model.delete)
             }
-            .padding(.horizontal, 12)
-            .tile()
-            Text("Claude reads these with every answer on this kind of call.")
-                .font(.geist(12))
-                .foregroundStyle(Theme.tertiaryText)
-                .padding(.top, 8)
+            // The dots end where the page does.
+            .padding(.trailing, -7)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
         }
-    }
-
-    /// Every background file but the brief and the stories, which have rows of their own.
-    private var documents: [LoadedCallType.File] {
-        model.files.filter {
-            ![CallTypeLibrary.briefFile, CallTypeLibrary.storiesFile].contains($0.url.lastPathComponent)
-        }
-    }
-
-    private func noteDetail(_ note: CallTypesModel.Note, empty: String) -> String {
-        let file = model.files.first { $0.url.lastPathComponent == note.file }
-        if let file, file.problem == nil {
-            return "\(DisplayFormat.tokens(file.tokens)) tokens"
-        }
-        return empty
     }
 
     private func askForName() {
@@ -281,49 +180,92 @@ private struct CallTypeEditor: View {
     }
 }
 
-private struct BudgetBar: View {
-    let fraction: Double
+/// The brief, the stories and every document, with their share of what Claude can read,
+/// then the ways to add more.
+private struct BackgroundList: View {
+    let model: CallTypesModel
+    let edit: (CallTypesModel.Note) -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            RoundedRectangle(cornerRadius: 1.5)
-                .fill(Theme.selection)
-                .overlay(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(fraction >= 1 ? Theme.amber : Theme.accent)
-                        .frame(width: max(fraction > 0 ? 4 : 0, proxy.size.width * min(fraction, 1)))
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            note(.brief, empty: "Your own notes for this kind of call")
+            if model.hasStories {
+                Hairline()
+                note(.stories, empty: "Your stories for \u{201C}tell me about a time\u{201D} questions")
+            }
+            ForEach(documents) { file in
+                Hairline()
+                FileRow(file: file, model: model)
+            }
+            Hairline()
+            HStack(spacing: 8) {
+                Text(model.isImportingPage ? "Reading the page…" : "Drop files here, or paste text or a link.")
+                    .font(.detail)
+                    .foregroundStyle(Theme.tertiaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Paste", action: model.paste)
+                    .buttonStyle(QuietButtonStyle(small: true))
+                    .disabled(model.isImportingPage)
+                    .help("Adds the copied text, files or link")
+                Button("Add files…", action: model.chooseFiles)
+                    .buttonStyle(QuietButtonStyle(small: true))
+            }
+            .padding(.vertical, 12)
+            HStack(spacing: 12) {
+                Meter(fraction: budget, tint: budget >= 1 ? Theme.warning : Theme.text)
+                Text(
+                    "\(DisplayFormat.tokens(model.tokens)) of \(DisplayFormat.tokens(CallTypeLibrary.documentBudgetTokens)) tokens"
+                )
+                .font(.clock)
+                .foregroundStyle(Theme.tertiaryText)
+                .fixedSize()
+            }
+            .padding(.top, 6)
+            .help(CallTypeLibrary.budgetNote)
         }
-        .frame(height: 4)
-        .accessibilityHidden(true)
+    }
+
+    private var budget: Double { Double(model.tokens) / Double(CallTypeLibrary.documentBudgetTokens) }
+
+    /// Every background file but the brief and the stories, which have rows of their own.
+    private var documents: [LoadedCallType.File] {
+        model.files.filter {
+            ![CallTypeLibrary.briefFile, CallTypeLibrary.storiesFile].contains($0.url.lastPathComponent)
+        }
+    }
+
+    private func note(_ note: CallTypesModel.Note, empty: String) -> some View {
+        // A file that is still only Listener's note to the user has nothing to count.
+        let file = model.files.first { $0.url.lastPathComponent == note.file && $0.problem != "Empty" }
+        let isEmpty = (model.texts[note] ?? "").isEmpty
+        return HStack(spacing: 8) {
+            Text(note.title)
+                .font(.rowStrong)
+            Text(file == nil ? empty : "")
+                .font(.detail)
+                .foregroundStyle(Theme.tertiaryText)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let file {
+                Tokens(file: file)
+            }
+            Button(isEmpty ? "Write" : "Edit") { edit(note) }
+                .buttonStyle(QuietButtonStyle(small: true))
+        }
+        .frame(minHeight: 42)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { edit(note) }
     }
 }
 
-private struct NoteRow: View {
-    let title: String
-    let detail: String
-    let symbol: String
-    let isEmpty: Bool
-    let edit: () -> Void
+private struct Tokens: View {
+    let file: LoadedCallType.File
 
     var body: some View {
-        HStack(spacing: 12) {
-            Glyph(symbol: symbol)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.geist(13.5, .medium))
-                Text(detail)
-                    .font(.geist(12))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.tertiaryText)
-            }
-            Spacer(minLength: 8)
-            Button(isEmpty ? "Write" : "Edit", action: edit)
-                .buttonStyle(SoftButtonStyle(small: true))
-        }
-        .frame(height: 54)
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2, perform: edit)
+        Text(file.problem ?? DisplayFormat.tokens(file.tokens))
+            .font(.clock)
+            .foregroundStyle(file.problem == nil ? Theme.tertiaryText : Theme.warning)
+            .fixedSize()
     }
 }
 
@@ -332,19 +274,12 @@ private struct FileRow: View {
     let model: CallTypesModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            Glyph(symbol: symbol)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(file.name)
-                    .font(.geist(13.5, .medium))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(file.problem ?? "\(DisplayFormat.tokens(file.tokens)) tokens")
-                    .font(.geist(12))
-                    .monospacedDigit()
-                    .foregroundStyle(file.problem == nil ? Theme.tertiaryText : Theme.amber)
-            }
-            Spacer(minLength: 8)
+        HStack(spacing: 8) {
+            Text(file.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Tokens(file: file)
             Button {
                 model.remove(file)
             } label: {
@@ -354,7 +289,7 @@ private struct FileRow: View {
             .help("Move to the Bin")
             .accessibilityLabel("Remove \(file.name)")
         }
-        .frame(height: 54)
+        .frame(minHeight: 42)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.open(file) }
         .contextMenu {
@@ -366,44 +301,12 @@ private struct FileRow: View {
         .help(help)
     }
 
-    private var symbol: String {
-        switch file.url.pathExtension.lowercased() {
-        case "pdf", "doc", "docx", "rtf", "rtfd", "odt": "doc.richtext"
-        default: "doc.text"
-        }
-    }
-
     private var help: String {
         switch file.problem {
         case "Cut to fit", "Left out": CallTypeLibrary.budgetNote
         case "No text found": "No text in this file. A scanned PDF has none; export it as text instead."
         default: file.url.lastPathComponent
         }
-    }
-}
-
-/// The background list's last row: where files and pasted pages come in.
-private struct DropZone: View {
-    let model: CallTypesModel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Glyph(symbol: "arrow.down.doc")
-            Text(model.isImportingPage ? "Reading the page…" : "Drop files here, or paste text or a link")
-                .font(.geist(13))
-                .foregroundStyle(Theme.secondaryText)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Button(action: model.paste) {
-                Label("Paste", systemImage: "doc.on.clipboard")
-            }
-            .buttonStyle(SoftButtonStyle(small: true))
-            .disabled(model.isImportingPage)
-            .help("Adds the copied text, files or link")
-            Button("Add Files…", action: model.chooseFiles)
-                .buttonStyle(SoftButtonStyle(small: true))
-        }
-        .frame(height: 54)
     }
 }
 
@@ -415,13 +318,12 @@ private struct NoteEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("\(note.title) for \(callType)")
-                    .heading(17)
+                    .font(.heading)
                 Text(hint)
-                    .font(.geist(12.5))
-                    .lineSpacing(2)
+                    .lineSpacing(3)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -430,20 +332,22 @@ private struct NoteEditor: View {
                 label: note.title, minHeight: 360)
             HStack {
                 Text("Saved as you type")
-                    .font(.geist(11.5))
+                    .font(.detail)
                     .foregroundStyle(Theme.tertiaryText)
                 Spacer()
                 Button("Done") {
                     model.saveNow()
                     dismiss()
                 }
-                .buttonStyle(FilledButtonStyle())
+                .buttonStyle(MainButtonStyle())
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(22)
+        .foregroundStyle(Theme.text)
+        .font(.row)
+        .padding(24)
         .frame(width: 620)
-        .background(Theme.canvas)
+        .background(Theme.sheet)
     }
 
     private var hint: String {
@@ -455,35 +359,5 @@ private struct NoteEditor: View {
         case .instructions:
             "How answers should go on this kind of call."
         }
-    }
-}
-
-/// A problem with the last action, in the section it happened in.
-struct MessageBanner: View {
-    let text: String
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.amber)
-                .padding(.top, 1)
-            Text(text)
-                .font(.geist(12.5))
-                .lineSpacing(2)
-                .foregroundStyle(Theme.proseText)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(IconButtonStyle(size: 20))
-            .accessibilityLabel("Dismiss")
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
-        .padding(.vertical, 9)
-        .panel(Theme.noteFill, radius: Theme.bannerRadius, stroke: Theme.noteBorder)
     }
 }

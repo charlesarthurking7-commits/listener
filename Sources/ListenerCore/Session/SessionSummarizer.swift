@@ -60,13 +60,27 @@ public enum SessionSummarizer {
     public static func summarize(directory: URL, settings: Settings, model: any LanguageModelProvider) async throws
         -> URL
     {
-        let saved = try? SessionStore.readRecord(in: directory)
-        let summary = try await generate(
-            turns: SessionStore.readTurns(in: directory), settings: settings,
-            call: SessionStore.readCall(in: directory), model: model,
-            startedAt: saved?.startedAt ?? SessionStore.startDate(fromDirectoryName: directory.lastPathComponent),
-            duration: saved?.duration, recording: saved?.recording)
-        let url = try SessionStore.writeSummary(summary.markdown, in: directory)
+        var saved = try? SessionStore.readRecord(in: directory)
+        if saved?.summaryFailed == true {
+            saved?.summaryFailed = nil
+            try? saved.map { try write($0, in: directory) }
+        }
+        let summary: Summary
+        let url: URL
+        do {
+            summary = try await generate(
+                turns: SessionStore.readTurns(in: directory), settings: settings,
+                call: SessionStore.readCall(in: directory), model: model,
+                startedAt: saved?.startedAt ?? SessionStore.startDate(fromDirectoryName: directory.lastPathComponent),
+                duration: saved?.duration, recording: saved?.recording)
+            url = try SessionStore.writeSummary(summary.markdown, in: directory)
+        } catch {
+            if saved?.summaryDue == true {
+                saved?.summaryFailed = true
+                try? saved.map { try write($0, in: directory) }
+            }
+            throw error
+        }
 
         if var record = saved {
             if let usage = summary.usage {
@@ -100,6 +114,7 @@ public enum SessionSummarizer {
             } catch {
                 if var record = try? SessionStore.readRecord(in: directory) {
                     record.summaryDue = nil
+                    record.summaryFailed = nil
                     try? write(record, in: directory)
                 }
             }

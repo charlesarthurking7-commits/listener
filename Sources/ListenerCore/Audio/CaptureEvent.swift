@@ -76,4 +76,20 @@ public enum CaptureRestartReason: Sendable, Equatable, CustomStringConvertible {
         case .wokeFromSleep: "Mac woke from sleep"
         }
     }
+
+    /// The one of two reasons that must stand when `other` comes in while a restart for
+    /// this one waits to run. A source checks whether a change of device or configuration
+    /// still calls for a restart, but always restarts after sleep, so a wake must not be
+    /// lost behind the device changes it brings.
+    public func merged(with other: CaptureRestartReason) -> CaptureRestartReason {
+        other.weight > weight ? other : self
+    }
+
+    private var weight: Int {
+        switch self {
+        case .audioConfigurationChanged: 0
+        case .wokeFromSleep: 2
+        default: 1
+        }
+    }
 }

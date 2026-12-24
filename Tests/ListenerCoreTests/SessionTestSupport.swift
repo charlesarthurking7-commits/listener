@@ -41,11 +41,12 @@ func waitForReplay(_ sources: [Speaker: ReplaySource]) async {
     }
 }
 
-/// Polls `condition` every 10 ms until it holds or `timeout` passes. Returns whether it held.
+/// Polls `condition` every 10 ms until it holds, a thousand times at most. Returns whether
+/// it held. It counts polls because every test starts at once: on a busy machine seconds can
+/// pass before what a test waits for gets its turn, and those must not use up the wait.
 @discardableResult
-func eventually(timeout: Duration = .seconds(10), _ condition: () async -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now + timeout
-    while ContinuousClock.now < deadline {
+func eventually(_ condition: () async -> Bool) async -> Bool {
+    for _ in 0..<1_000 {
         if await condition() {
             return true
         }
@@ -241,6 +242,8 @@ final class PushSource: AudioCaptureSource, Sendable {
     func stop() {
         state.withLock { $0.onChunk = nil }
     }
+
+    var isStarted: Bool { state.withLock { $0.onChunk != nil } }
 
     /// When the sample at `seconds` was captured, once playing has begun.
     func capturedAt(_ seconds: Double) -> ContinuousClock.Instant? {

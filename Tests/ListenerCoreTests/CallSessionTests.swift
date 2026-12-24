@@ -119,10 +119,36 @@ struct RefusingModel: LanguageModelProvider {
         var description: String { "refused" }
     }
 
+    var text = "Sure, the account "
+
     func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
         AsyncThrowingStream { continuation in
-            continuation.yield(.text("Sure, the account "))
+            continuation.yield(.started(TokenUsage(inputTokens: 1_200)))
+            continuation.yield(.text(text))
             continuation.finish(throwing: Refusal())
+        }
+    }
+
+    func warmUp() async {}
+}
+
+/// Reads each prompt and then never writes a word.
+final class SilentModel: LanguageModelProvider, Sendable {
+    private let reads = Mutex(0)
+
+    /// The prompts the session has been told were read.
+    var readCount: Int { reads.withLock { $0 } }
+
+    func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        let events = Mutex([ModelEvent.started(TokenUsage(inputTokens: 1_200))])
+        return AsyncThrowingStream {
+            if let event = events.withLock({ $0.popLast() }) {
+                return event
+            }
+            // Asked for more, so the session has taken in what came before.
+            self.reads.withLock { $0 += 1 }
+            try await Task.sleep(for: .seconds(3600))
+            return nil
         }
     }
 
@@ -267,6 +293,27 @@ final class CallSessionTests {
         #expect(record.summaryDue == nil && record.summaryFile == "summary.md")
     }
 
+    @Test func aFailedSummaryIsNotShownAsBeingWritten() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(500), tokenInterval: .zero) { _ in
+            throw URLError(.timedOut)
+        }
+        let setup = try setUp(model: model)
+        try await setup.session.start()
+        await waitForReplay(setup.sources)
+        let stopping = Task { await setup.session.stop() }
+
+        #expect(await eventually { setup.recorder.all.contains(.summaryStarted) })
+        let directory = URL(fileURLWithPath: try #require(setup.recorder.stoppedDirectories.first ?? nil))
+        let root = directory.deletingLastPathComponent()
+        #expect(CallLibrary.calls(in: root).map(\.writingSummary) == [true])
+
+        await stopping.value
+        await setup.recording.value
+        #expect(setup.recorder.all.contains(.summaryFinished(markdownFile: nil)))
+        #expect(CallLibrary.calls(in: root).map(\.writingSummary) == [false])
+        #expect(SessionSummarizer.due(in: root).count == 1)
+    }
+
     @Test func hotkeysOutsideACallAreIgnored() async throws {
         let model = tradeModel()
         let setup = try setUp(model: model)
@@ -388,6 +435,60 @@ final class CallSessionTests {
                 model.cancelledCount >= 1 && model.cancelledCount + model.finishedCount == model.requests.count
             })
         #expect(try SessionStore.readAnswers(in: try #require(await session.directory)) == answers)
+    }
+
+    @Test func anAnswerCutShortStillCostsWhatItReadAndWrote() async throws {
+        let model = tradeModel(firstTokenDelay: .zero, tokenInterval: .milliseconds(30))
+        let setup = try setUp(sources: [.me: FakeSource(.me)], model: model)
+        let session = setup.session
+        try await session.start()
+
+        // One is stopped with Escape, the next by the end of the call.
+        await session.requestAnswer(.quick)
+        #expect(await eventually { !setup.recorder.answerText(id: 1).isEmpty })
+        await session.cancelAnswer()
+        await session.requestAnswer(.quick)
+        #expect(await eventually { !setup.recorder.answerText(id: 2).isEmpty })
+        await setup.stop()
+
+        let answers = await session.answers
+        #expect(answers.map(\.error) == [CallSession.cancelledMessage, CallSession.cancelledMessage])
+        for answer in answers {
+            #expect(answer.usage == TokenUsage(inputTokens: 1_200, outputTokens: TokenEstimate.tokens(in: answer.text)))
+            #expect(answer.cost > 0)
+        }
+        let directory = try #require(await session.directory)
+        #expect(near(try SessionStore.readRecord(in: directory).cost.modelCost, answers[0].cost + answers[1].cost))
+    }
+
+    @Test func aDraftNobodyAskedForStillCostsWhatItRead() async throws {
+        let model = SilentModel()
+        let script = ConversationScript(
+            title: "draft", lines: [.init(speaker: .them, start: 0.5, end: 1.5, text: "Are the fills in?")])
+        let setup = try setUp(script: script, seconds: 4, model: model) {
+            $0.answers.draftAhead = true
+            $0.summary.enabled = false
+        }
+        try await setup.session.start()
+        #expect(await eventually { model.readCount == 1 })
+        await setup.stop()
+
+        let usage = await setup.session.cost.modelUsage
+        #expect(usage == [AnswerSettings().quick.model: TokenUsage(inputTokens: 1_200)])
+    }
+
+    @Test(arguments: ["Sure, the account ", ""])
+    func aFailedAnswerIsPaidForOnlyIfItWroteSomething(text: String) async throws {
+        let setup = try setUp(sources: [.me: FakeSource(.me)], model: RefusingModel(text: text))
+        try await setup.session.start()
+        await setup.session.requestAnswer(.quick)
+        #expect(await eventually { await setup.session.answers.count == 1 })
+        await setup.stop()
+
+        let answer = try #require(await setup.session.answers.first)
+        #expect(answer.usage?.inputTokens == (text.isEmpty ? nil : 1_200))
+        #expect((answer.cost > 0) == !text.isEmpty)
+        #expect(await setup.session.cost.modelCost == answer.cost)
     }
 
     @Test func aFailedAnswerKeepsNoText() async throws {
@@ -589,6 +690,7 @@ final class CallSessionTests {
         let model = tradeModel()
         let setup = try setUp(script: script, seconds: 3, pacing: .realTime(speed: 4), speech: speech, model: model)
         let session = setup.session
+        let started = ContinuousClock.now
         try await session.start()
         #expect(await eventually { await session.endOfSpeech != nil })
         await session.requestAnswer(.quick)
@@ -600,7 +702,7 @@ final class CallSessionTests {
         let shown = try #require(setup.recorder.finishedAnswers.first)
         #expect(shown.latency.finalToHotkey == nil)
         let speechToHotkey = try #require(shown.latency.endOfSpeechToHotkey)
-        #expect(speechToHotkey >= 0 && speechToHotkey < 10_000)
+        #expect(speechToHotkey >= 0 && speechToHotkey < started.duration(to: .now).inSeconds * 1_000)
 
         let saved = try SessionStore.readRecord(in: try #require(await session.directory))
         let late = try #require(saved.answers.first?.latency.finalToHotkey)
@@ -940,15 +1042,17 @@ final class CallSessionTests {
         await setup.stop()
 
         let page = PagedCamera.page
-        // The plan and its solution share the plan's picture of the screen; a solution
-        // asked for again pictures the screen as it is by then.
+        // The plan and its solution share the plan's picture of the screen. A solution asked
+        // for again pictures the screen as it is by then, and keeps the plan's as a page:
+        // the task may no longer be on the screen.
         #expect(
             answerRequests(model).map { pictures(in: $0) } == [
-                [page(1), page(2), page(3)], [page(1), page(2), page(3)], [page(4)], [page(1), page(2), page(5)],
+                [page(1), page(2), page(3)], [page(1), page(2), page(3)], [page(4)],
+                [page(1), page(2), page(3), page(5)],
             ])
         let answers = await session.answers.sorted { $0.id < $1.id }
         #expect(answers.map(\.screenAsk) == [.plan, .solution, .question, .solution])
-        #expect(answers.map(\.keptPages) == [2, 2, nil, 2])
+        #expect(answers.map(\.keptPages) == [2, 2, nil, 3])
         #expect(answers.allSatisfy { $0.error == nil })
         #expect(pagesKept(setup.recorder) == [1, 2, 0])
         #expect(setup.recorder.warnings.isEmpty)
@@ -982,6 +1086,106 @@ final class CallSessionTests {
         #expect(
             answerRequests(model).map { pictures(in: $0) } == [
                 [page(1), page(2)], [page(1), page(3), page(4)],
+            ])
+    }
+
+    @Test func aPlanCarriesOnWhileOtherAnswersComeAndGo() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(2)) {
+            request in
+            (request.user.last?.text ?? "").contains("Give me the plan")
+                ? Array(repeating: "step", count: 200).joined(separator: " ") : tradeAnswer
+        }
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.keepPage()
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 1).isEmpty })
+        // Two answers are asked for while the plan is being written.
+        await session.requestAnswer(.quick)
+        #expect(await eventually { await session.answers.count == 1 })
+        await session.requestScreenAnswer(.question)
+        #expect(await eventually { await session.answers.count == 4 })
+        await setup.stop()
+
+        let answers = await session.answers
+        #expect(answers.map(\.id) == [2, 3, 1, 4])
+        #expect(answers.map(\.screenAsk) == [nil, .question, .plan, .solution])
+        #expect(answers.allSatisfy { $0.error == nil })
+        #expect(answers[2].text.split(separator: " ").count == 200)
+        // Its page stayed with it, and went on to the solution.
+        #expect(pagesKept(setup.recorder) == [1, 0])
+        #expect(answers.map(\.keptPages) == [nil, nil, 1, 1])
+    }
+
+    @Test func aPlanBehindTheCardCanStillBeStoppedOrReplaced() async throws {
+        let model = ScriptedLanguageModel(firstTokenDelay: .milliseconds(10), tokenInterval: .milliseconds(10)) {
+            request in
+            (request.user.last?.text ?? "").contains("Give me the plan")
+                ? Array(repeating: "step", count: 400).joined(separator: " ") : tradeAnswer
+        }
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.keepPage()
+        await session.requestScreenAnswer(.plan)
+        await session.requestAnswer(.quick)
+        #expect(await eventually { await session.answers.map(\.id) == [2] })
+        await session.cancelAnswer(id: 1)
+        #expect(await session.answers.map(\.id) == [2, 1])
+
+        // The next plan takes the page the stopped one handed back, and so does the one after.
+        await session.requestScreenAnswer(.plan)
+        await session.requestAnswer(.quick)
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { !setup.recorder.answerText(id: 5).isEmpty })
+        await setup.stop()
+
+        let plans = await session.answers.filter { $0.screenAsk == .plan }
+        #expect(plans.map(\.id) == [1, 3, 5])
+        #expect(plans.allSatisfy { $0.error == CallSession.cancelledMessage && $0.keptPages == 1 })
+        #expect(await session.answers.allSatisfy { $0.screenAsk != .solution })
+    }
+
+    @Test func aSolutionAskedForWhileItsPlanIsBeingWrittenIsTheOneThatFollows() async throws {
+        let model = taskModel()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: ScriptedScreenCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.plan)
+        await session.requestScreenAnswer(.solution)
+        #expect(await eventually { await session.answers.count == 2 })
+        await setup.stop()
+
+        // One solution, and it keeps to the plan.
+        #expect(await session.answers.map(\.screenAsk) == [.plan, .solution])
+        #expect(await session.answers.allSatisfy { $0.error == nil })
+        #expect(answerRequests(model).last?.userText.contains("My plan for the task on my screen:") == true)
+        #expect(setup.recorder.warnings == ["The solution follows as soon as its plan is written."])
+    }
+
+    @Test func aSolutionAskedForAgainStillSeesTheTaskItsPlanWasMadeFrom() async throws {
+        let model = taskModel()
+        let setup = try setUp(pacing: .realTime(speed: 1), model: model, screen: PagedCamera())
+        let session = setup.session
+        try await session.start()
+
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 2 })
+        await session.requestScreenAnswer(.solution)
+        #expect(await eventually { await session.answers.count == 3 })
+        // A new task starts from its own screen alone.
+        await session.requestScreenAnswer(.plan)
+        #expect(await eventually { await session.answers.count == 5 })
+        await setup.stop()
+
+        let page = PagedCamera.page
+        #expect(
+            answerRequests(model).map { pictures(in: $0) } == [
+                [page(1)], [page(1)], [page(1), page(2)], [page(3)], [page(3)],
             ])
     }
 

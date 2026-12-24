@@ -39,7 +39,8 @@ final class SystemAudioTap: AudioCaptureSource, @unchecked Sendable {
     private var outputListener: PropertyListener?
     private var sleepListener: SleepWakeListener?
     private var pacer = RestartPacer()
-    private var restartPending = false
+    /// Why the restart that is waiting to run was asked for.
+    private var pendingRestart: CaptureRestartReason?
     private var lastFailure: String?
 
     init(onEvent: (@Sendable (CaptureEvent) -> Void)? = nil) {
@@ -185,13 +186,18 @@ final class SystemAudioTap: AudioCaptureSource, @unchecked Sendable {
     /// Returns the delay, or nil when stopped or when a restart is already scheduled.
     @discardableResult
     private func scheduleRestart(_ reason: CaptureRestartReason) -> Duration? {
-        if feed == nil || restartPending {
+        guard feed != nil else {
             return nil
         }
-        restartPending = true
+        if let pending = pendingRestart {
+            pendingRestart = pending.merged(with: reason)
+            return nil
+        }
+        pendingRestart = reason
         let delay = pacer.delay(at: .now)
         controlQueue.asyncAfter(deadline: .now() + CaptureSupport.dispatchInterval(delay)) {
-            self.restartPending = false
+            let reason = self.pendingRestart ?? reason
+            self.pendingRestart = nil
             self.restartIfNeeded(reason)
         }
         return delay

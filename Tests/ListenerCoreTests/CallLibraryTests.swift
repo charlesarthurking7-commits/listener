@@ -78,9 +78,9 @@ final class CallLibraryTests {
                 == [30, 20, 10, 0].map { start.timeIntervalSince1970 + $0 * 60 })
 
         #expect(calls[0].duration == nil && calls[0].turnCount == 2 && calls[0].answerCount == 1)
-        #expect(calls[0].cost == CostSummary() && !calls[0].hasSummary && !calls[0].summaryDue)
+        #expect(calls[0].cost == CostSummary() && !calls[0].hasSummary && !calls[0].writingSummary)
 
-        #expect(calls[1].summaryDue && !calls[1].hasSummary && calls[1].title == nil)
+        #expect(calls[1].writingSummary && !calls[1].hasSummary && calls[1].title == nil)
 
         #expect(calls[2].hasSummary && calls[2].title == nil && calls[2].myOpenActionItems == 0)
 
@@ -88,7 +88,7 @@ final class CallLibraryTests {
         #expect(broker.title == "Kestrelmoor Markets: delayed copy trades after the US open")
         #expect(broker.duration == 65 && broker.turnCount == 3 && broker.answerCount == 2)
         #expect(broker.cost?.total == 0.25 && broker.callType == "Broker call")
-        #expect(broker.hasSummary && !broker.summaryDue && broker.myOpenActionItems == 2)
+        #expect(broker.hasSummary && !broker.writingSummary && broker.myOpenActionItems == 2)
         #expect(broker.id == broker.directory)
 
         #expect(CallLibrary.calls(in: root.appendingPathComponent("missing")).isEmpty)

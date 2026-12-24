@@ -1,25 +1,11 @@
 #!/bin/bash
-# Builds build/Listener.app around the SwiftPM binary.
-#
-# macOS ties Microphone and System Audio Recording permissions to the app's code
-# signature. An ad-hoc signature changes on every build, so macOS asks again after
-# each rebuild. A signing certificate in the keychain keeps them across builds (see
-# README): an Apple Development one is used first, then one named "Listener Dev";
-# LISTENER_SIGNING_IDENTITY picks another. Only the Apple one carries a Team ID, without
-# which the Keychain's "Always Allow" lasts only until the next build.
+# Builds build/Listener.app around the SwiftPM binary and signs it (see sign-app.sh).
+# The version is CFBundleShortVersionString in App/Info.plist; the build number is the
+# count of commits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 configuration="${CONFIGURATION:-release}"
-identity="${LISTENER_SIGNING_IDENTITY:-}"
-identities="$(security find-identity -p codesigning 2>/dev/null || true)"
-if [ -z "$identity" ]; then
-    identity="$(sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' <<<"$identities" | head -1)"
-fi
-if [ -z "$identity" ] && grep '"Listener Dev"' <<<"$identities" >/dev/null; then
-    identity="Listener Dev"
-fi
-identity="${identity:--}"
 app="build/Listener.app"
 
 # Dependencies that declare no platforms are compiled for macOS 10.13, the rest for 15.
@@ -33,13 +19,23 @@ swift build --configuration "$configuration" --product listener "${target[@]}"
 binary="$(swift build --configuration "$configuration" --show-bin-path "${target[@]}")/listener"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/listener"
 cp App/Info.plist "$app/Contents/Info.plist"
+if build_number="$(git rev-list --count HEAD 2>/dev/null)"; then
+    plutil -replace CFBundleVersion -string "$build_number" "$app/Contents/Info.plist"
+fi
 cp App/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
-# Geist and Geist Mono, registered by the app at launch (Fonts.swift), with their licence.
-mkdir -p "$app/Contents/Resources/Fonts"
-cp App/Fonts/*.ttf App/Fonts/OFL.txt "$app/Contents/Resources/Fonts/"
-codesign --force --sign "$identity" "$app"
 
-echo "Built $app (signed with ${identity/#-/ad-hoc identity})"
+# Parts of the Swift runtime newer than macOS 15 come with Xcode, and SwiftPM only links
+# to them there: the app would open on this Mac and on none without Xcode. So they are
+# packed with the app, which then looks for them there instead.
+otool -l "$binary" | sed -nE 's|^ *path (.*/usr/lib/swift-.*) \(offset [0-9]+\)$|\1|p' | while read -r runtime; do
+    otool -L "$binary" | sed -nE 's|^.*@rpath/([^ ]+) .*|\1|p' | while read -r library; do
+        cp "$runtime/$library" "$app/Contents/Frameworks/"
+    done
+    install_name_tool -delete_rpath "$runtime" "$app/Contents/MacOS/listener"
+done
+install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/listener"
+
+scripts/sign-app.sh

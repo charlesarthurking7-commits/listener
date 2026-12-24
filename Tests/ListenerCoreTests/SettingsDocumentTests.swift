@@ -92,7 +92,7 @@ final class SettingsDocumentTests {
     @Test func unknownKeysAreKept() throws {
         try writeFile(#"{"colour": "red", "storage": {"retentionDay": 5}, "notes": {"url": "https://example.com/a"}}"#)
         var document = try SettingsDocument(paths: paths)
-        #expect(document.warnings.count == 3)
+        #expect(document.warnings.count == 4)
         try document.set(.bool(true), at: ["storage", "saveAudio"])
         try document.write()
         let written = try JSONValue(parsing: Data(contentsOf: paths.settingsFile))

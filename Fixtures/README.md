@@ -1,17 +1,19 @@
-# Replay fixtures
+# Fixtures
+
+Recorded calls for replay, and [screens](#screens) for the answers that work from one.
 
 Three short mock broker calls for replay mode and the end-to-end tests. Each directory
 holds the two channels exactly as the capture layer would deliver them, plus the script
 they were generated from.
 
-Everything in them is invented. Pelican is real only as the user's employer; the broker
-firms, people, account numbers, ticket references and figures are fictional.
+Everything in them is invented: the firms, people, account numbers, ticket references
+and figures are fictional.
 
 ## The calls
 
 | Directory | Length | Broker | What "Them" asks |
 | --- | --- | --- | --- |
-| `delayed-executions` | 64.1 s, 16 lines | Hannah, Kestrelmoor Markets | Why copy trades hit followers up to 30 s late after the US open, whether it is fixed, whether it will happen again, **which accounts were affected and by how much**, **whether Pelican will cover the slippage**, the incident reference |
+| `delayed-executions` | 64.1 s, 16 lines | Hannah, Kestrelmoor Markets | Why copy trades hit followers up to 30 s late after the US open, whether it is fixed, whether it will happen again, **which accounts were affected and by how much**, **whether Ashgrove will cover the slippage**, the incident reference |
 | `leverage-mirroring` | 61.1 s, 14 lines | Isla, Fernhall Securities | Why follower FR-720418 stopped mirroring after a 30:1 to 10:1 leverage change, why it doesn't just scale down, **whether the account is on fixed lot or proportional**, whether the missed trades will still open |
 | `rate-limits-maintenance` | 54.8 s, 13 lines | Ruth, Brackenfield Markets | The rate limit behind their 429s, **which of their keys makes the most calls**, what Saturday's GCP maintenance changes and whether copy trading is affected, what happens if it goes wrong |
 
@@ -104,6 +106,31 @@ lines, a line level outside -25 to -20 dBFS or peaking above -1 dBFS, a span mor
 60 ms looser than its speech, the other channel not quiet during a line (apart from the
 other speaker's own overlapping lines), or a gap between turns outside -0.3 to 1.2 s.
 
+## Screens
+
+`screens` holds pictures of five made-up tasks, as the app would send them from a MacBook
+Pro: a coding task, the same task with a bug in the code, a spreadsheet, a task over two
+pages, and one cut off by its window. To put them to Claude and check the answers:
+
+```sh
+read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY   # paste the key and press Return
+SCREEN_EVALUATION=1 swift test --filter ScreenEvaluation
+```
+
+`read` keeps the key off the screen and out of the shell's history. The test goes through
+a real session, prints every answer with its times and cost, and takes a few minutes and
+well under a dollar. The Python that comes back is run too, on cases the task does not
+show, in a sandbox that can't write files or reach the network; on Linux that needs
+bubblewrap. Models vary, so run it a few times before and after changing a prompt. Without
+`SCREEN_EVALUATION` the tests are skipped.
+
+The pictures are drawn from `screens/screens.html`. After a change there:
+
+```sh
+npm install --no-save playwright && npx playwright install chromium
+node Fixtures/screens/render.mjs
+```
+
 ## Limitations
 
 - Piper can't say "mm-hm". A dozen phoneme spellings all came out as something else
@@ -111,4 +138,3 @@ other speaker's own overlapping lines), or a gap between turns outside -0.3 to 1
 - Synthetic speech is cleaner than a call: no codec artefacts, room sound, crosstalk or
   level drift. Whisper small.en gets 3.9% WER on these lines; most of its errors are names
   and trade jargon ("Isla", "fixed lot"), the same words a real recogniser will find hard.
-  Recordings of real calls (with `save_audio` on) should join these once M1 can make them.
