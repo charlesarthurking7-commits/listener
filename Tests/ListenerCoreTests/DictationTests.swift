@@ -300,7 +300,8 @@ struct TidyAheadTests {
         }
         let ahead = ahead(model)
         await ahead.paused(heard: "hello there", target: outlook)
-        let tidied = await ahead.tidied("hello there", for: outlook)
+        // Heard in the future, so that a stalled machine cannot use up the second try's time.
+        let tidied = await ahead.tidied("hello there", for: outlook, heardAt: ContinuousClock.now + .seconds(60))
         #expect(tidied.outcome == .failed)
         #expect(tidied.result.text == "Hello there.")
         #expect(tidied.result.problem == nil)
