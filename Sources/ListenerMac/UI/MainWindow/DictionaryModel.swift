@@ -71,7 +71,7 @@ final class DictionaryModel {
     /// other app dictated into.
     var promptAppChoices: [String] {
         var seen: Set<String> = []
-        return (store.settings.dictation.promptApps + DictationSettings().promptApps + dictatedApps)
+        return (store.settings.dictation.promptApps + Settings().dictation.promptApps + dictatedApps)
             .filter { seen.insert($0.lowercased()).inserted }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
