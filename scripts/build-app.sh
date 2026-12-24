@@ -29,12 +29,22 @@ cp App/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 
 # Parts of the Swift runtime newer than macOS 15 come with Xcode, and SwiftPM only links
 # to them there: the app would open on this Mac and on none without Xcode. So they are
-# packed with the app, which then looks for them there instead.
+# packed with the app, which then looks for them there instead. An installed Metal
+# toolchain is searched too, but need not have them.
+libraries="$(otool -L "$binary" | sed -nE 's|^.*@rpath/([^ ]+) .*|\1|p')"
 otool -l "$binary" | sed -nE 's|^ *path (.*/usr/lib/swift-.*) \(offset [0-9]+\)$|\1|p' | while read -r runtime; do
-    otool -L "$binary" | sed -nE 's|^.*@rpath/([^ ]+) .*|\1|p' | while read -r library; do
-        cp "$runtime/$library" "$app/Contents/Frameworks/"
+    for library in $libraries; do
+        if [ -f "$runtime/$library" ]; then
+            cp "$runtime/$library" "$app/Contents/Frameworks/"
+        fi
     done
     install_name_tool -delete_rpath "$runtime" "$app/Contents/MacOS/listener"
+done
+for library in $libraries; do
+    if [ ! -f "$app/Contents/Frameworks/$library" ]; then
+        echo "$library is in none of the toolchains Listener was built with" >&2
+        exit 1
+    fi
 done
 install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/listener"
 
